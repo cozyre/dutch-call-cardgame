@@ -13,14 +13,27 @@ Running document for every change after the v1 baseline. The architecture contra
 
 ## Verified baseline
 
-- **Stage:** v1 shipped (Phases 0–7 complete).
-- **Tests:** 275 vitest cases pass across 16 files.
+- **Stage:** v1 shipped (Phases 0–7 complete) + board overlay/card-flight follow-up.
+- **Tests:** 283 vitest cases pass across 17 files.
 - **Checks:** `npm run lint` clean · `npx tsc --noEmit` clean · `npm run build` clean · `npm run bench` (1000 games, 0 invariant violations) clean · `npm run sim` (5/5 games, 0 leaks) clean.
 - **Uncommitted state:** working tree sits on top of `2dc82eb phase 5 complete` and contains the Phase 6 polish + Phase 7 patch; preserve all of it when committing.
 
 ---
 
 ## Change log
+
+### 2026-12-15 — board announcements + card-throw follow-up
+
+**UI**
+- `PeekAnnouncement` generalized to `TableAnnouncement` (`src/components/game/TableAnnouncement.tsx`): full-width translucent black band (`bg-black/60` + subtle `backdrop-blur-[2px]`) behind the copy so it stays readable over cards; still non-modal, 2.2 s auto-dismiss, one-shot tap/key dismiss.
+- `game-ui.ts` `peekAnnouncementFor` → `tableAnnouncementFor`: keeps the peek announcement at `setupPeek`/`awaitPeek` with tokens and adds the queen-swap announcement (`"Swap two cards!"`) at `awaitQueenSwap` for both the resolver (`"Pick any two cards on the table."`) and onlookers (`"<name> can swap any two cards."`). `game-ui.test.ts` updated.
+- `CardFlightLayer` moved out of the keyed `GameSurface` into `GameBoard` — previously the event fired, the view updated, and the step-keyed `GameSurface` remounted and destroyed the flights before they painted. It now persists across step transitions (and over the results screen).
+- `CardFlightLayer` resolves anchors at event time and retries missing endpoints next animation frame; added `data-own-hand` on the viewer's grid wrapper so viewer-seat fallbacks resolve. `card-flights.ts`: `cardDiscarded` with a `cardIndex` (drawn-card swap) now produces two flights — swapped-out card face-up to discard + drawn card face-down into the vacated slot; discard/burn/penalty flights use arcs. Arc lift scales with throw distance, ghost cards rotate mid-flight and carry a drop shadow; `globals.css` flight keyframes extended (320 ms straight / 380 ms arc, 40 ms stagger).
+- Opponent peek glow switched from the custom `peek-pulse` keyframe to Tailwind's built-in `animate-pulse`; removed `--animate-peek-pulse` from `@theme`. Announcement uses existing `@theme` animations (`animate-card-enter` / `animate-card-zoom`) and Tailwind utilities throughout.
+- Added `src/components/game/card-flights.test.ts` mapping tests.
+
+**Docs**
+- Updated `AGENTS.md` component/motion notes and this changelog.
 
 ### 2026-12-15 — v1 baseline (Phase 7: card-tap rules patch + table-centric board)
 
@@ -54,7 +67,7 @@ Direct card-tap play, unlimited repeat match attempts, No match progress, toasts
 
 1. **Rules defaults implemented:** empty center pile wrong guess → `penalty: false` (no penalty card, toast says the center pile is empty); drawn-card swap is two-step (select hand card → "Swap with this card") rather than instant; queen swap uses a compact confirm bar ("Swap cards" / "Skip") rather than auto-commit on the second pick; unlimited penalties can grow grids past 20 (protocol cap 155; UI scrolls >20 cards / mobile queen picker rather than clipping).
 2. **Layout reference:** the UNO Online reference and a matching Figma frame were inaccessible in this environment; the table-centric composition is structural (no sidebar, essentials only) rather than an exact frame match. Desktop activity drawer is deliberately `lg` (≥1024) so it cannot overlap the hand at tablet widths. Product sign-off against a reference/PNG export is still needed.
-3. **Peek overlay timing:** 2.2 s auto-dismiss, first `pointerdown`/`keydown` dismisses without blocking the tap; shown at `setupPeek` and `awaitPeek` whenever the viewer has tokens.
+3. **Table overlay timing:** 2.2 s auto-dismiss, first `pointerdown`/`keydown` dismisses without blocking the tap; shown at `setupPeek` and `awaitPeek` whenever the viewer has tokens, and at `awaitQueenSwap` for everyone (resolver and onlookers) with resolver-specific copy.
 4. **`STALE_VIEW` noise suppression:** a `STALE_VIEW` within 2 s of the viewer's own burn is suppressed as UI noise (pending lock still clears); relies on client/server clocks being close for that window.
 5. **Deploy compatibility:** action/event renames (`finishMatching`, `matchDone`, `gridVersion`) are breaking; frontend + game server must deploy together.
 6. **Verification still manual:** no browser automation was available, so 360×640–430×932 one-screen fit, keyboard/focus return, reduced-motion and animation timing were not screenshot-verified; smoke-test in a browser. Sound remains out of scope.
@@ -65,7 +78,8 @@ Direct card-tap play, unlimited repeat match attempts, No match progress, toasts
 
 - Engine purity holds: `src/game/**` has no `Date.now()`, `Math.random()` or I/O; ESLint enforces the import boundary. Keep per-player projection in `transport.broadcastViews` and never serialize hidden values or peeked card ids.
 - `matchAttempts`/`matchDoneBy` are cleared on window close, turn advance, game end and rematch — if you add a step transition, clear them there too.
-- `GameSurface` is keyed on step identity (`stepKind`, turn player, deadline, resolver, match rank/deadline), so interaction state resets naturally; `pendingView === view` is the in-flight action lock and `client.onError` clears it.
+- `GameSurface` is keyed on step identity (`stepKind`, turn player, deadline, resolver, match rank/deadline), so interaction state resets naturally; `pendingView === view` is the in-flight action lock and `client.onError` clears it. `CardFlightLayer` must stay in `GameBoard` (not inside the keyed `GameSurface`) or event-driven flights are cancelled by the step remount.
+- Card flight anchors: piles/opponent seats use `data-pile` / `data-seat-player`; the viewer's own seat fallback is `data-own-hand` (there is no own `data-seat-player`). Every own grid slot still exposes `data-card-player`/`data-card-index`.
 - `ActivityDrawer` only renders inside `GameSurface` (not on the results screen); `toastNode` renders over both board and results.
 - `IMPLEMENTATION_PLAN.md` is frozen at v1 except for architecture/contract/rule changes (see the update rule at the top of the plan); all other changes belong in this file's Change log.
 - `AGENTS.md` carries an auto-generated Next.js agent-rules block appended by `next dev`; keeping it committed keeps the tree clean.

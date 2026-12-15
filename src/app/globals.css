@@ -73,11 +73,10 @@
   --animate-card-land: card-land 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-pile-pop: pile-pop 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-card-reveal: card-reveal 520ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  --animate-peek-pulse: peek-pulse 1.4s ease-in-out infinite;
   --animate-penalty: penalty-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-wrong-shake: wrong-shake 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  --animate-card-flight: card-flight 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  --animate-card-flight-arc: card-flight-arc 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-card-flight: card-flight 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-card-flight-arc: card-flight-arc 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 
   @keyframes card-enter {
     from {
@@ -136,16 +135,6 @@
     }
   }
 
-  @keyframes peek-pulse {
-    0%,
-    100% {
-      opacity: 1;
-    }
-    50% {
-      opacity: 0.55;
-    }
-  }
-
   @keyframes penalty-in {
     from {
       opacity: 0;
@@ -176,15 +165,15 @@
   @keyframes card-flight {
     from {
       opacity: 0.95;
-      transform: translate(-50%, -50%) scale(0.9);
+      transform: translate(-50%, -50%) scale(0.9) rotate(0deg);
     }
-    82% {
+    78% {
       opacity: 1;
       transform: translate(
           calc(-50% + var(--flight-dx, 0px)),
           calc(-50% + var(--flight-dy, 0px))
         )
-        scale(1);
+        scale(1.06);
     }
     to {
       opacity: 0;
@@ -199,23 +188,23 @@
   @keyframes card-flight-arc {
     from {
       opacity: 0.95;
-      transform: translate(-50%, -50%) scale(0.9);
+      transform: translate(-50%, -50%) scale(0.9) rotate(0deg);
     }
-    50% {
+    45% {
       opacity: 1;
       transform: translate(
           calc(-50% + var(--flight-mid-x, 0px)),
           calc(-50% + var(--flight-mid-y, 0px))
         )
-        scale(1.04);
+        scale(1.12) rotate(var(--flight-rot, 0deg));
     }
-    82% {
+    84% {
       opacity: 1;
       transform: translate(
           calc(-50% + var(--flight-dx, 0px)),
           calc(-50% + var(--flight-dy, 0px))
         )
-        scale(1);
+        scale(1) rotate(0deg);
     }
     to {
       opacity: 0;
@@ -223,7 +212,7 @@
           calc(-50% + var(--flight-dx, 0px)),
           calc(-50% + var(--flight-dy, 0px))
         )
-        scale(0.96);
+        scale(0.96) rotate(0deg);
     }
   }
 }

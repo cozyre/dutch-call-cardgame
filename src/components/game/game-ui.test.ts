@@ -20,7 +20,7 @@ import {
   mobileOwnGridSpec,
   opponentGridSpec,
   ownCardsHint,
-  peekAnnouncementFor,
+  tableAnnouncementFor,
   peekBadgeFor,
   peekSlotsFor,
   rankArticle,
@@ -519,19 +519,19 @@ describe("Phase 7 repeat-match copy and helpers", () => {
 
   it("triggers the peek announcement at setup and at a peek phase with tokens", () => {
     expect(
-      peekAnnouncementFor(
+      tableAnnouncementFor(
         viewFor({ step: { kind: "setupPeek", deadlineAt: START + 30_000 } }),
       ),
     ).toEqual({ title: "Everyone can peek!", detail: "Tap one of your cards." });
-    expect(peekAnnouncementFor(viewFor({}))).toBeNull();
+    expect(tableAnnouncementFor(viewFor({}))).toBeNull();
     const awaiting = makeFixture({
       grids: [[card("5", "S")], [card("6", "H")]],
       step: { kind: "awaitPeek", deadlineAt: START + 30_000 },
       peekTokens: [1, 0],
     });
-    expect(peekAnnouncementFor(projectView(awaiting, "p0", START))).not.toBeNull();
+    expect(tableAnnouncementFor(projectView(awaiting, "p0", START))).not.toBeNull();
     expect(
-      peekAnnouncementFor(
+      tableAnnouncementFor(
         projectView(
           makeFixture({
             grids: [[card("5", "S")], [card("6", "H")]],
@@ -543,6 +543,23 @@ describe("Phase 7 repeat-match copy and helpers", () => {
         ),
       ),
     ).toBeNull();
+  });
+
+  it("triggers the swap announcement for the resolver and onlookers", () => {
+    expect(
+      tableAnnouncementFor(
+        viewFor({
+          step: { kind: "awaitQueenSwap", deadlineAt: START + 30_000, resolverId: "p0" },
+        }),
+      ),
+    ).toEqual({ title: "Swap two cards!", detail: "Pick any two cards on the table." });
+    expect(
+      tableAnnouncementFor(
+        viewFor({
+          step: { kind: "awaitQueenSwap", deadlineAt: START + 30_000, resolverId: "p1" },
+        }),
+      ),
+    ).toEqual({ title: "Swap two cards!", detail: "Player 2 can swap any two cards." });
   });
 
   it("tones a correct burn as success and everything else as neutral", () => {

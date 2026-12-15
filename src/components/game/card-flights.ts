@@ -40,21 +40,53 @@ export function flightSpecsForEvent(event: GameEvent): FlightSpec[] {
           arc: false,
         },
       ];
-    case "cardDiscarded":
+    case "cardDiscarded": {
+      // cardIndex === null: the drawn card itself was discarded.
+      if (event.cardIndex === null) {
+        return [
+          {
+            key: "discard",
+            from: { kind: "pile", pile: "drawn" },
+            to: { kind: "pile", pile: "discard" },
+            face: { rank: event.rank, suit: event.suit },
+            actorId: event.playerId,
+            delayMs: 0,
+            arc: true,
+          },
+        ];
+      }
+      // cardIndex !== null: drawn-card swap. The swapped-out card is thrown
+      // to the discard pile face-up; the drawn card (still private to the
+      // actor, so face down) flies into the vacated slot.
       return [
         {
-          key: "discard",
-          from:
-            event.cardIndex === null
-              ? { kind: "pile", pile: "drawn" }
-              : { kind: "slot", playerId: event.playerId, cardIndex: event.cardIndex },
+          key: "swap-out",
+          from: {
+            kind: "slot",
+            playerId: event.playerId,
+            cardIndex: event.cardIndex,
+          },
           to: { kind: "pile", pile: "discard" },
           face: { rank: event.rank, suit: event.suit },
           actorId: event.playerId,
           delayMs: 0,
-          arc: false,
+          arc: true,
+        },
+        {
+          key: "swap-in",
+          from: { kind: "pile", pile: "drawn" },
+          to: {
+            kind: "slot",
+            playerId: event.playerId,
+            cardIndex: event.cardIndex,
+          },
+          face: null,
+          actorId: event.playerId,
+          delayMs: 40,
+          arc: true,
         },
       ];
+    }
     case "burned":
       // A wrong burn leaves the card face down in its own slot; only the
       // private reveal / shake animates. A correct burn flies to the discard.
@@ -71,7 +103,7 @@ export function flightSpecsForEvent(event: GameEvent): FlightSpec[] {
           face: null,
           actorId: event.playerId,
           delayMs: 0,
-          arc: false,
+          arc: true,
         },
       ];
     case "penaltyAdded":
@@ -83,7 +115,7 @@ export function flightSpecsForEvent(event: GameEvent): FlightSpec[] {
           face: null,
           actorId: event.playerId,
           delayMs: 0,
-          arc: false,
+          arc: true,
         },
       ];
     case "queenSwapped":

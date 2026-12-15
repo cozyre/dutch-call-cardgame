@@ -526,11 +526,12 @@ export function statusCopy(view: GameView, queenPicks: Target[]): string | null 
 }
 
 /**
- * The large peek announcement: shown when the viewer enters the setup peek
- * or a peek phase they have tokens for. The overlay itself is non-modal and
- * auto-dismisses; this helper only decides when it is relevant.
+ * The large table announcement: shown when the viewer enters the setup peek
+ * or a peek phase they have tokens for, and whenever the queen-swap phase
+ * starts. The overlay itself is non-modal and auto-dismisses; this helper
+ * only decides when it is relevant and what it says.
  */
-export function peekAnnouncementFor(
+export function tableAnnouncementFor(
   view: GameView,
 ): { title: string; detail: string } | null {
   if (view.phase !== "playing") return null;
@@ -539,6 +540,20 @@ export function peekAnnouncementFor(
   }
   if (view.stepKind === "awaitPeek" && view.myPeekTokens > 0) {
     return { title: "Everyone can peek!", detail: "Tap one of your cards." };
+  }
+  if (view.stepKind === "awaitQueenSwap") {
+    if (view.queenResolverId === view.youId) {
+      return { title: "Swap two cards!", detail: "Pick any two cards on the table." };
+    }
+    const resolver = view.players.find(
+      (player) => player.id === view.queenResolverId,
+    );
+    return {
+      title: "Swap two cards!",
+      detail: resolver
+        ? `${resolver.name} can swap any two cards.`
+        : "Pick any two cards on the table.",
+    };
   }
   return null;
 }

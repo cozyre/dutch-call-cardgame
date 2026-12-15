@@ -269,7 +269,7 @@ function OpponentFan({
                 style={{ marginLeft: offset === 0 ? 0 : overlapped }}
                 className={cn(
                   "relative shrink-0 rounded-card",
-                  peeked && "z-10 animate-peek-pulse ring-2 ring-glaze",
+                  peeked && "z-10 animate-pulse ring-2 ring-glaze",
                 )}
               >
                 <CardBack size="S" />
@@ -330,7 +330,7 @@ function OpponentPickGrid({
               isPicked
                 ? "ring-2 ring-oranje ring-offset-2 ring-offset-raised"
                 : "hover:brightness-110",
-              isPeeked && "animate-peek-pulse ring-2 ring-glaze",
+              isPeeked && "animate-pulse ring-2 ring-glaze",
             )}
           >
             <CardBack size="S" />

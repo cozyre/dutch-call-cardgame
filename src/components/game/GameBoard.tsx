@@ -15,10 +15,10 @@ import { GameHeader } from "./GameHeader";
 import { GameMenu } from "./GameMenu";
 import { MatchBanner } from "./MatchBanner";
 import { OpponentRail } from "./OpponentRail";
-import { PeekAnnouncement } from "./PeekAnnouncement";
 import { PlayerGrid } from "./PlayerGrid";
 import { ResultsScreen } from "./ResultsScreen";
 import { StatusStrip } from "./StatusStrip";
+import { TableAnnouncement } from "./TableAnnouncement";
 import { ToastStack } from "./ToastStack";
 import {
   compactMobileOwnGridSpec,
@@ -32,7 +32,7 @@ import {
   mergeToast,
   mobileOwnGridSpec,
   ownCardsHint,
-  peekAnnouncementFor,
+  tableAnnouncementFor,
   type ToastItem,
 } from "./game-ui";
 import { useIsDesktop, useIsShortScreen, useNow } from "./use-now";
@@ -232,10 +232,13 @@ export function GameBoard({
     />
   );
 
-  if (view.phase === "over") {
-    return (
-      <>
-        {toastNode}
+  return (
+    <>
+      {toastNode}
+      {/* Kept outside the keyed GameSurface so event-driven card flights
+          survive the step transition that follows the event. */}
+      <CardFlightLayer client={client} />
+      {view.phase === "over" ? (
         <ResultsScreen
           view={view}
           isHost={isHost}
@@ -244,25 +247,20 @@ export function GameBoard({
           onRematch={onRematch}
           onLeave={onLeave}
         />
-      </>
-    );
-  }
-
-  return (
-    <>
-      {toastNode}
-      <GameSurface
-        key={stepKey}
-        client={client}
-        view={view}
-        now={now}
-        clock={clock}
-        code={code}
-        settingsLabel={settingsLabel}
-        practice={practice}
-        feed={feed}
-        onLeave={onLeave}
-      />
+      ) : (
+        <GameSurface
+          key={stepKey}
+          client={client}
+          view={view}
+          now={now}
+          clock={clock}
+          code={code}
+          settingsLabel={settingsLabel}
+          practice={practice}
+          feed={feed}
+          onLeave={onLeave}
+        />
+      )}
     </>
   );
 }
@@ -567,7 +565,7 @@ function GameSurface({
     mine &&
     view.drawnCard !== null &&
     drawnOpen;
-  const peekAnnouncement = peekAnnouncementFor(view);
+  const announcement = tableAnnouncementFor(view);
 
   return (
     <>
@@ -658,6 +656,7 @@ function GameSurface({
               ) : null}
             </div>
             <div
+              data-own-hand
               className={cn(
                 "mt-1.5 flex justify-center md:mt-2.5",
                 view.myGrid.length > 20 && "max-h-[42dvh] overflow-y-auto",
@@ -681,14 +680,13 @@ function GameSurface({
         </main>
       </div>
 
-      {peekAnnouncement ? (
-        <PeekAnnouncement
-          title={peekAnnouncement.title}
-          detail={peekAnnouncement.detail}
+      {announcement ? (
+        <TableAnnouncement
+          title={announcement.title}
+          detail={announcement.detail}
         />
       ) : null}
 
-      <CardFlightLayer client={client} />
       <ActivityDrawer items={feed} />
 
       {dutchConfirm ? (
