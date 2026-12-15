@@ -5,7 +5,11 @@ import type {
   PlayerId,
   PlayerState,
 } from "../game/types";
-import { applyAction, createLobbyState } from "../game/engine";
+import {
+  applyAction,
+  createLobbyState,
+  resolveUnavailableInMatchWindow,
+} from "../game/engine";
 import {
   DIFFICULTY_PRESETS,
   MAX_PLAYERS,
@@ -212,6 +216,10 @@ export class RoomManager {
     let state = room.state;
     const remaining: PlayerId[] = [];
     for (const playerId of room.pendingForfeits) {
+      // A forfeit during a match window is a "No match" immediately, even
+      // though the seat itself can only be removed at a safe boundary.
+      const skipped = resolveUnavailableInMatchWindow(state, playerId, Date.now());
+      if (skipped) state = skipped.state;
       state = removePlayerFromState(state, playerId);
       if (state.players.some((player) => player.id === playerId)) {
         // not a safe boundary yet — try again after the next step
@@ -397,6 +405,7 @@ export class RoomManager {
         isHost: player.isHost,
         connected: player.connected,
         grid: [],
+        gridVersion: 0,
         peekTokens: 0,
         queenTokens: 0,
         disconnectedAt: player.disconnectedAt,

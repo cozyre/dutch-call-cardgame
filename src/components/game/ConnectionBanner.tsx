@@ -1,6 +1,5 @@
 "use client";
 
-import { cn } from "@/lib/format";
 import { formatClock, RECONNECT_GRACE_MS } from "./game-ui";
 
 interface ConnectionBannerProps {
@@ -9,14 +8,18 @@ interface ConnectionBannerProps {
   /** When this player's own seat was marked disconnected (server clock). */
   disconnectedAt: number | null;
   now: number;
-  desktop?: boolean;
 }
 
 /**
- * Reconnect feedback. The seat survives a 60 s grace window, then the server
- * forfeits it — the countdown here is display-only.
+ * Reconnect feedback as a persistent danger toast in the toast stack. The
+ * seat survives a 60 s grace window, then the server forfeits it — the
+ * countdown here is display-only.
  */
-export function ConnectionBanner({ status, disconnectedAt, now, desktop = false }: ConnectionBannerProps) {
+export function ConnectionBanner({
+  status,
+  disconnectedAt,
+  now,
+}: ConnectionBannerProps) {
   if (status === "connected" && disconnectedAt === null) return null;
 
   const graceLeft =
@@ -28,15 +31,13 @@ export function ConnectionBanner({ status, disconnectedAt, now, desktop = false 
   return (
     <div
       role="status"
-      className={cn(
-        "rounded-panel border border-danger bg-raised p-4",
-        desktop && "md:p-5",
-      )}
+      aria-live="assertive"
+      className="rounded-panel border border-danger bg-raised px-4 py-2.5 text-left shadow-lg shadow-ink/60"
     >
       <p className="text-label font-semibold text-danger">
         {status === "connected" ? "You lost connection" : "Reconnecting…"}
       </p>
-      <p className="mt-1 text-caption text-glaze">
+      <p className="mt-0.5 text-caption text-glaze">
         {clock
           ? `Your seat waits ${clock} before it is forfeited.`
           : "Trying to reach the game server…"}

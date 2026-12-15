@@ -3,6 +3,7 @@ import { createGameServer, type GameServer } from "./app";
 import { Bot, delay } from "./bots";
 import type { GameState, Rank, Suit } from "../game/types";
 import type { Room } from "./rooms";
+import { broadcastViews } from "./transport";
 
 /**
  * End-to-end tests over a real socket.
@@ -525,5 +526,243 @@ describe("reconnecting", () => {
     expect(roomOf(code).players.map((player) => player.name)).toEqual(["Ada", "Alan"]);
 
     for (const bot of bots) bot.close();
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Phase 7 — repeat attempts, ordering and reconnect progress         */
+/* ------------------------------------------------------------------ */
+
+describe("repeat match attempts over sockets", () => {
+  async function manualMatchWindow() {
+    const bots = await threeBots(false);
+    const code = await seatThree(bots);
+    bots[0].act({ type: "startGame" });
+    await bots[0].waitFor(() => bots[0].view?.phase === "playing");
+    const room = roomOf(code);
+    const state = room.state;
+    if (!state) throw new Error("no game state");
+    const card = (id: string, rank: Rank, suit: Suit) => ({ id, deck: 0, rank, suit });
+    state.step = { kind: "matchWindow", rank: "7", deadlineAt: Date.now() + 20_000 };
+    state.matchDoneBy = [];
+    state.matchAttempts = [];
+    state.reveals = [];
+    state.players[0].grid = [card("p0-blocker", "3", "H"), card("p0-match", "7", "S")];
+    state.players[1].grid = [card("p1-color", "4", "H"), card("p1-spade", "9", "S")];
+    state.players[2].grid = [card("p2-color", "4", "D"), card("p2-heart", "9", "H")];
+    state.drawPile = [card("pen-1", "K", "C"), card("pen-2", "K", "D")];
+    for (const player of state.players) {
+      player.gridVersion = 0;
+      player.peekTokens = 0;
+      player.queenTokens = 0;
+    }
+    broadcastViews(server, code, Date.now());
+    for (const bot of bots) {
+      await bot.waitFor(() => bot.view?.stepKind === "matchWindow");
+    }
+    return { bots, code, room };
+  }
+
+  it("allows repeated wrong attempts with a private reveal and a penalty card each", async () => {
+    const { bots, room } = await manualMatchWindow();
+    const burner = bots[0];
+
+    burner.act({ type: "burn", cardIndex: 0, gridVersion: 0 });
+    await burner.waitFor(() => burner.view?.myMatch?.attempts === 1);
+    expect(burner.view?.myMatch).toMatchObject({
+      done: false,
+      attempts: 1,
+      correct: 0,
+      wrong: 1,
+      penalties: 1,
+      last: "wrong",
+    });
+    expect(burner.view?.myGrid).toHaveLength(3);
+    expect(burner.view?.myGridVersion).toBe(1);
+    expect(burner.view?.canBurn).toBe(true);
+    const wrong = burner.events.find((event) => event.type === "burned");
+    expect(wrong).toMatchObject({
+      type: "burned",
+      playerId: burner.view?.youId,
+      rank: null,
+      correct: false,
+      penalty: true,
+    });
+    // The burner gets the private reveal; the card id never reaches anyone.
+    expect(burner.view?.myGrid[0].revealed?.rank).toBe("3");
+    for (const other of [bots[1], bots[2]]) {
+      expect(JSON.stringify(other.raw)).not.toContain("p0-blocker");
+      expect(
+        other.raw.some(
+          (payload) =>
+            typeof payload === "object" &&
+            payload !== null &&
+            "event" in payload &&
+            (payload as { event: { type: string; rank?: unknown } }).event.type ===
+              "burned" &&
+            (payload as { event: { rank?: unknown } }).event.rank !== null,
+        ),
+      ).toBe(false);
+    }
+
+    // Still eligible: a second wrong tap is applied against the new grid.
+    burner.act({ type: "burn", cardIndex: 0, gridVersion: 1 });
+    await burner.waitFor(() => burner.view?.myMatch?.attempts === 2);
+    expect(burner.view?.myMatch).toMatchObject({
+      attempts: 2,
+      wrong: 2,
+      penalties: 2,
+      done: false,
+      last: "wrong",
+    });
+    expect(burner.view?.myGrid).toHaveLength(4);
+    expect(burner.view?.myGridVersion).toBe(2);
+    expect(room.state?.matchAttempts).toHaveLength(2);
+    expect(room.state?.drawPile).toEqual([]);
+
+    // "No match" is irreversible: the window now refuses another burn.
+    burner.act({ type: "finishMatching" });
+    await burner.waitFor(() => burner.view?.myMatch?.done === true);
+    expect(burner.view?.canBurn).toBe(false);
+    expect(burner.view?.canFinishMatching).toBe(false);
+    burner.act({ type: "burn", cardIndex: 0, gridVersion: 2 });
+    await burner.waitFor(() => burner.errors.length === 1);
+    expect(burner.errors[0].code).toBe("NOT_ALLOWED");
+
+    // The window stays open until every player is done.
+    expect(room.state?.step.kind).toBe("matchWindow");
+    expect(burner.view?.matchWindow?.done).toEqual([burner.view?.youId]);
+    expect(burner.view?.matchWindow?.pending).toHaveLength(2);
+    for (const other of [bots[1], bots[2]]) {
+      other.act({ type: "finishMatching" });
+    }
+    await burner.waitFor(() => burner.view?.stepKind !== "matchWindow");
+    expect(room.state?.matchDoneBy).toEqual([]);
+    expect(room.state?.matchAttempts).toEqual([]);
+    expect(room.state?.step.kind).not.toBe("matchWindow");
+
+    for (const bot of bots) bot.close();
+  });
+
+  it("applies burns from two players independently in one window", async () => {
+    const { bots, code, room } = await manualMatchWindow();
+    const state = room.state;
+    if (!state) throw new Error("no state");
+    state.players[1].grid[0].rank = "7";
+    broadcastViews(server, code, Date.now());
+    await bots[1].waitFor(() => bots[1].view?.myGrid.length === 2);
+
+    bots[0].act({ type: "burn", cardIndex: 1, gridVersion: 0 });
+    bots[1].act({ type: "burn", cardIndex: 0, gridVersion: 0 });
+    await bots[0].waitFor(() => bots[0].view?.myMatch?.attempts === 1);
+    await bots[1].waitFor(() => bots[1].view?.myMatch?.attempts === 1);
+
+    expect(room.state?.matchAttempts).toHaveLength(2);
+    expect(room.state?.matchAttempts.map((entry) => entry.correct)).toEqual([
+      true,
+      true,
+    ]);
+    expect(room.state?.players[0].grid).toHaveLength(1);
+    expect(room.state?.players[1].grid).toHaveLength(1);
+    // Both remain eligible — a correct burn never resolves the window.
+    expect(bots[0].view?.canBurn).toBe(true);
+    expect(bots[1].view?.canBurn).toBe(true);
+    expect(bots[0].view?.matchWindow?.pending).toHaveLength(3);
+
+    for (const bot of bots) bot.close();
+  });
+
+  it("refuses a rapid second burn from one socket with STALE_VIEW", async () => {
+    const { bots, code, room } = await manualMatchWindow();
+    const burner = bots[0];
+    const state = room.state;
+    if (!state) throw new Error("no state");
+    state.players[0].grid[0].rank = "7";
+    state.players[0].grid[1].rank = "7";
+    state.players[0].gridVersion = 0;
+    broadcastViews(server, code, Date.now());
+    await burner.waitFor(() => burner.view?.myGrid.length === 2);
+
+    // Two taps queued against the same view: the first burns index 0, the
+    // second is refused because the grid shifted underneath it.
+    burner.act({ type: "burn", cardIndex: 0, gridVersion: 0 });
+    burner.act({ type: "burn", cardIndex: 0, gridVersion: 0 });
+    await burner.waitFor(() => burner.errors.length === 1);
+    expect(burner.errors[0].code).toBe("STALE_VIEW");
+    expect(room.state?.matchAttempts).toHaveLength(1);
+    expect(room.state?.players[0].grid.map((entry) => entry.rank)).toEqual(["7"]);
+    expect(room.state?.players[0].gridVersion).toBe(1);
+    await burner.waitFor(() => burner.view?.myGrid.length === 1);
+    expect(burner.view?.myGridVersion).toBe(1);
+
+    for (const bot of bots) bot.close();
+  });
+
+  it("settles an expired deadline before refusing the late action", async () => {
+    const { bots, room } = await manualMatchWindow();
+    const burner = bots[0];
+    const state = room.state;
+    if (!state) throw new Error("no state");
+    // Expire the window, then send a burn in the same turn as the timeout.
+    state.step = { kind: "matchWindow", rank: "7", deadlineAt: Date.now() - 1 };
+    const beforeTurn = burner.view?.turnPlayerId;
+    burner.act({ type: "burn", cardIndex: 0, gridVersion: 0 });
+    await burner.waitFor(() => burner.errors.length === 1);
+    expect(burner.errors[0].code).toBe("WRONG_PHASE");
+    // The timeout outcome (closing the window and advancing the turn) was
+    // applied and broadcast before the refusal.
+    expect(room.state?.step.kind).not.toBe("matchWindow");
+    expect(JSON.stringify(burner.raw)).toContain("matchWindowClosed");
+    const rawTypes = burner.raw.map((payload) => {
+      if (typeof payload !== "object" || payload === null) return null;
+      const record = payload as Record<string, unknown>;
+      if (record.event && typeof record.event === "object") {
+        return `event:${(record.event as { type?: string }).type}`;
+      }
+      if (typeof record.code === "string") return `error:${record.code}`;
+      return null;
+    });
+    const closedAt = rawTypes.indexOf("event:matchWindowClosed");
+    const refusedAt = rawTypes.indexOf("error:WRONG_PHASE");
+    expect(closedAt).toBeGreaterThanOrEqual(0);
+    expect(refusedAt).toBeGreaterThan(closedAt);
+    await burner.waitFor(() => burner.view?.stepKind !== "matchWindow");
+    expect(room.state?.step.kind).not.toBe("matchWindow");
+    expect(beforeTurn).toBeDefined();
+
+    for (const bot of bots) bot.close();
+  });
+
+  it("shows the current progress to a player who reconnects mid-window", async () => {
+    const { bots, code } = await manualMatchWindow();
+    // One player finishes matching while another is momentarily offline.
+    bots[1].act({ type: "finishMatching" });
+    await bots[0].waitFor(
+      () => (bots[0].view?.matchWindow?.done.length ?? 0) === 1,
+    );
+    const graceToken = bots[2].seatToken;
+    if (!graceToken) throw new Error("no seat token");
+    bots[2].close();
+    await bots[0].waitFor(
+      () =>
+        roomOf(code).players.find((player) => player.name === "Alan")
+          ?.connected === false,
+    );
+    // Reconnect before the sweeper can auto-finish the offline seat.
+    const returning = new Bot({ name: "Alan", url, autoPlay: false });
+    await returning.connect();
+    await returning.resume(code, graceToken);
+    await returning.waitFor(() => returning.view?.stepKind === "matchWindow");
+
+    const view = returning.view;
+    expect(view?.matchWindow?.done).toEqual([bots[1].view?.youId]);
+    expect(view?.matchWindow?.pending).toHaveLength(2);
+    expect(view?.myMatch?.done).toBe(false);
+    expect(view?.canBurn).toBe(true);
+    expect(view?.canFinishMatching).toBe(true);
+    expect(view?.myGridVersion).toBe(0);
+
+    returning.close();
+    for (const bot of [bots[0], bots[1]]) bot.close();
   });
 });

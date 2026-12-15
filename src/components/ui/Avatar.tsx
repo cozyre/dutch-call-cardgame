@@ -1,6 +1,6 @@
 import { cn, initials } from "@/lib/format";
 
-type AvatarSize = 36 | 40;
+type AvatarSize = 28 | 36 | 40;
 
 interface AvatarProps {
   name: string;
@@ -12,7 +12,10 @@ interface AvatarProps {
   className?: string;
 }
 
-/** A Delft-tile avatar with initials; 40 px in the lobby, 36 px in-game. */
+/**
+ * A Delft-tile avatar with initials; 40 px in the lobby, 36 px in-game, and
+ * 28 px in the compact mobile opponent row on short screens.
+ */
 export function Avatar({
   name,
   size = 40,

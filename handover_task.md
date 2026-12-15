@@ -1,31 +1,71 @@
-# Handover — Phase 6: Polish
+# Change Log & Notes
 
-_Phase 5 (rematch + practice vs bots) is **done** and verified. See `AGENTS.md` and `IMPLEMENTATION_PLAN.md` §10 for what landed and the recorded decisions._
+Running document for every change after the v1 baseline. The architecture contract and build plan are frozen in `IMPLEMENTATION_PLAN.md` **(v1)**; this file records what changed, how it was verified, what is still open, and what the next agent needs to know.
 
-## State at handover
+**How to update this file (every change):**
+1. Add a new dated entry at the top of **Change log** (newest first) — what changed, files/contracts touched, tests added/updated, deliberate choices.
+2. Refresh **Verified baseline** with the current test count and the command results you actually ran.
+3. Move any resolved items out of **Open decisions**; add any new ones with the question and the implemented default.
+4. Keep **Notes for the next agent** current with non-obvious invariants/gotchas.
+5. If the change alters architecture, a §4 contract or a §12 rule assumption, update the matching section of `IMPLEMENTATION_PLAN.md` and bump its version line too.
 
-- 225 vitest cases pass; lint, tsc, production build and `npm run sim` (5/5 games, 0 leaks) are clean.
-- **Phase 5 shipped:** host-only `room:rematch` (immediate fresh deal, same seats/settings, fresh seed — no lobby round-trip); the results screen has the host-only **Play again** button with the non-host waiting copy; refusals show as a toast over the results screen.
-- **Practice vs bots shipped:** Home ghost button → `/practice`, which reuses the lobby screen (you as host + three `LocalGameClient` bots, editable settings) with a "Practice table" panel instead of the room-code panel; the board header reads `Practice table · <difficulty>`. Strictly in-process — bots never join a real room (plan §13 exception).
-- The room page body was extracted into `src/components/room/RoomView.tsx` (`mode: "network" | "local" | "practice"`); `/room/[code]` and `/practice` are thin wrappers.
-- The local bots now also Dutch Call when `canDutchCall`, decided only from their own `projectView`.
+---
 
-## How to test personally
+## Verified baseline
 
-Open the app → **Play with bots** → pick a difficulty (or custom cards/decks) → Start game → play the full loop → on the results screen **Play again** re-deals. `?local=1` on a room URL remains the instant-start dev harness.
+- **Stage:** v1 shipped (Phases 0–7 complete).
+- **Tests:** 275 vitest cases pass across 16 files.
+- **Checks:** `npm run lint` clean · `npx tsc --noEmit` clean · `npm run build` clean · `npm run bench` (1000 games, 0 invariant violations) clean · `npm run sim` (5/5 games, 0 leaks) clean.
+- **Uncommitted state:** working tree sits on top of `2dc82eb phase 5 complete` and contains the Phase 6 polish + Phase 7 patch; preserve all of it when committing.
 
-## Phase 6 work order (from the plan §11)
+---
 
-1. Reconnect UX polish.
-2. Animations (card flip, pile movement) — the design's motion was deliberately deferred; every state is still static.
-3. Optional sound effects.
-4. Responsive/mobile layout pass + accessibility (keyboard, focus, contrast).
-5. A final rules audit against the PRD and this plan (§12 table).
+## Change log
+
+### 2026-12-15 — v1 baseline (Phase 7: card-tap rules patch + table-centric board)
+
+Direct card-tap play, unlimited repeat match attempts, No match progress, toasts/activity drawer/menu, peek announcement, CSS + ghost-card motion, and the table-centric layout landed on top of the Phase 6 polish (same working tree). Nothing from Phase 6 was reverted except the old `TurnPanel`/`EventToast` surfaces it superseded.
+
+**Engine / view / server**
+- `GameState` uses `matchDoneBy: PlayerId[]` + `matchAttempts: MatchAttempt[]`; `burnableBy` and `matchDecisions` retired.
+- `skipMatch` → `finishMatching` (irreversible); `matchSkipped` → `matchDone {reason:"player"|"system"}`; added `matchWindowClosed {reason:"allDone"|"timeout"}`.
+- Unlimited correct/wrong burn attempts per 20 s window (no cap/cooldown). Wrong burn returns the card face down, gives only the burner a private 8 s `wrongMatch` reveal (~3 s displayed) and draws a penalty card from the center pile while one exists (`burned.penalty`; `false` on empty pile). Wrong guess never resolves the player; window closes early only when every player is in `matchDoneBy`, otherwise on the 20 s timeout; disconnected/forfeited seats auto-done (`reason:"system"`). Clearing a grid still wins instantly.
+- Per-player monotonic `gridVersion` replaces `seenCardCount`; bumped by burns/penalties/`swapDrawn`/both queen-swap sides, carried on `burn`/`swapDrawn`, exposed as `myGridVersion`; mismatch refused with `STALE_VIEW`. Protocol grid indices bounded by `MAX_GRID_CARDS = 52 * 3` (0–155).
+- Added `clearSelection`, `burned.cardIndex`, `cardDiscarded.cardIndex`, `peeked.kind`, `Reveal.kind` (`setup`/`jack`/`wrongMatch`). View gained `matchWindow.done/pending/total`, `canFinishMatching`, private `myMatch` counters, `selectedIndex`, `activePeeks` (slot metadata only).
+- Transport settles expired deadlines before applying actions (`settleRoomState`), applies per-socket actions in arrival order, burn application atomic; rapid second burns get `STALE_VIEW` without double penalty. `matchAttempts`/`matchDoneBy` cleared on window close, turn advance, game end and rematch.
+
+**UI**
+- Deleted `TurnPanel`/`EventToast`; direct card taps drive peek / swap-select / burn / queen-pick, draw pile draws.
+- New: `DrawnCardOverlay` (name + points, tap hand card → "Swap with this card", Discard, reopen via "Show card" chip), `StatusStrip` (compact ≥44 px chips for Dutch Call, queen Swap cards/Skip, Show card), `MatchBanner` (rank, 20 s pill, `n/m done`, private feedback, No match), `GameMenu` (native `<dialog>`: room code/invite copy, settings, How to play, activity log, Leave with inline confirm; Help returns focus to the menu trigger), `ToastStack` (non-blocking, max 2, 3.5 s auto-dismiss, tap dismiss, duplicate merge, persistent connection toast), `ActivityDrawer` (desktop `≥1024` collapsed larger-text log with unread count), `PeekAnnouncement` (non-modal "Everyone can peek!" at `setupPeek`/`awaitPeek` with tokens, 2.2 s auto / one-shot dismiss without swallowing the tap), `CardFlightLayer` + `card-flights.ts` (ghost flights from `client.onEvent`, ~260 ms, 40 ms arc stagger, skipped for reduced motion).
+- Table-centric layout: no sidebar; mobile one-screen `h-dvh` with scroll fallback for rare overflow (>20-card grids, queen picking); desktop/tablet `≥768` uses the same header/rail/center/status/hand order on the 1200 px rail with overlapping opponent fans; arc widens at `≥1024`. `useIsShortScreen` steps mobile cards down below 720 px tall.
+- Motion via CSS `@theme` keyframes (enter/zoom/land, pile pop, reveal flip, peek pulse, penalty drop-in, wrong-match shake) + ghost flights; `prefers-reduced-motion` makes all state instant and skips flights.
+- Copy: `matchBannerBody`/`wrongBurnCopy` no longer claim "penalty card added" when only `myMatch.last === "wrong"` is known (the `burned` toast distinguishes `penalty` true/false); `HowToPlayDialog` step 3 documents repeat attempts, private peek + penalty, irreversible No match and the 20 s window.
+- Practice/local client migrated to the new actions/views/bot policy; still strictly in-process.
+
+**Tests & docs**
+- Added Phase 7 regression coverage in `engine.test.ts`, `abilities.test.ts`, `view.test.ts`, `game-ui.test.ts`, and four socket tests in `integration.test.ts` (repeated wrong attempts + private reveal + penalty + `finishMatching` irreversibility; rapid double-burn `STALE_VIEW`; late action refused after timeout broadcast; reconnect mid-window progress; two players burning independently).
+- Updated `IMPLEMENTATION_PLAN.md` (§11a, §12 A3/A17/A21/A23/A24/A25, §14 gotchas, contracts), `AGENTS.md`, and this document. v1 marked in the plan header; this file converted to Change Log & Notes.
+
+**How to test personally:** open app → **Play with bots** → Start game. Tap cards to peek; draw pile → select hand card → "Swap with this card" or Discard; in a match window tap matching cards repeatedly, make a wrong tap (private peek then penalty), tap **No match** and watch `n/m done`; open Game menu for invite/help/activity/Leave; check toasts on mobile, drawer at desktop `≥1024`, peek announcement at setup/Jack.
+
+---
+
+## Open decisions (confirm with product)
+
+1. **Rules defaults implemented:** empty center pile wrong guess → `penalty: false` (no penalty card, toast says the center pile is empty); drawn-card swap is two-step (select hand card → "Swap with this card") rather than instant; queen swap uses a compact confirm bar ("Swap cards" / "Skip") rather than auto-commit on the second pick; unlimited penalties can grow grids past 20 (protocol cap 155; UI scrolls >20 cards / mobile queen picker rather than clipping).
+2. **Layout reference:** the UNO Online reference and a matching Figma frame were inaccessible in this environment; the table-centric composition is structural (no sidebar, essentials only) rather than an exact frame match. Desktop activity drawer is deliberately `lg` (≥1024) so it cannot overlap the hand at tablet widths. Product sign-off against a reference/PNG export is still needed.
+3. **Peek overlay timing:** 2.2 s auto-dismiss, first `pointerdown`/`keydown` dismisses without blocking the tap; shown at `setupPeek` and `awaitPeek` whenever the viewer has tokens.
+4. **`STALE_VIEW` noise suppression:** a `STALE_VIEW` within 2 s of the viewer's own burn is suppressed as UI noise (pending lock still clears); relies on client/server clocks being close for that window.
+5. **Deploy compatibility:** action/event renames (`finishMatching`, `matchDone`, `gridVersion`) are breaking; frontend + game server must deploy together.
+6. **Verification still manual:** no browser automation was available, so 360×640–430×932 one-screen fit, keyboard/focus return, reduced-motion and animation timing were not screenshot-verified; smoke-test in a browser. Sound remains out of scope.
+
+---
 
 ## Notes for the next agent
 
-- The engine (`src/game/**`) and the anti-cheat boundaries are untouched by Phase 5 — keep them that way (plan §14 gotchas).
-- Known v1 limitation (recorded in §10): a room that drops below 3 seats at results cannot be refilled; the rematch is refused with `NOT_ENOUGH_PLAYERS`. Leave it unless the product changes.
-- `GameBoard` renders the `EventToast` in both board branches and clears the event feed when the phase leaves `over`; the `Play again` pending state lives in `GameBoard` (cleared by the error subscription, since a refusal sends no new view).
-- `AGENTS.md` carries an auto-generated Next.js agent-rules block appended by `next dev`; committing it keeps the tree clean.
-- Figma was unreachable at Phase 5 build time (no Composio/MCP): the results button placement was approved as Play again primary above Leave room secondary. If the frames become reachable again, re-check against `3:187` / `5:160`.
+- Engine purity holds: `src/game/**` has no `Date.now()`, `Math.random()` or I/O; ESLint enforces the import boundary. Keep per-player projection in `transport.broadcastViews` and never serialize hidden values or peeked card ids.
+- `matchAttempts`/`matchDoneBy` are cleared on window close, turn advance, game end and rematch — if you add a step transition, clear them there too.
+- `GameSurface` is keyed on step identity (`stepKind`, turn player, deadline, resolver, match rank/deadline), so interaction state resets naturally; `pendingView === view` is the in-flight action lock and `client.onError` clears it.
+- `ActivityDrawer` only renders inside `GameSurface` (not on the results screen); `toastNode` renders over both board and results.
+- `IMPLEMENTATION_PLAN.md` is frozen at v1 except for architecture/contract/rule changes (see the update rule at the top of the plan); all other changes belong in this file's Change log.
+- `AGENTS.md` carries an auto-generated Next.js agent-rules block appended by `next dev`; keeping it committed keeps the tree clean.

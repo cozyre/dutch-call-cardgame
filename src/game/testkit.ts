@@ -29,6 +29,7 @@ export function makePlayers(count: number): PlayerState[] {
     isHost: index === 0,
     connected: true,
     grid: [],
+    gridVersion: 0,
     peekTokens: 0,
     queenTokens: 0,
     disconnectedAt: null,
@@ -112,7 +113,9 @@ export interface FixtureOptions {
   peekTokens?: number[];
   queenTokens?: number[];
   dutchCallerId?: PlayerId | null;
-  burnableBy?: PlayerId[];
+  matchDoneBy?: PlayerId[];
+  matchAttempts?: GameState["matchAttempts"];
+  gridVersions?: number[];
   reveals?: Reveal[];
   phase?: GameState["phase"];
   settings?: GameSettings;
@@ -132,7 +135,9 @@ export function makeFixture(options: FixtureOptions): GameState {
     peekTokens = [],
     queenTokens = [],
     dutchCallerId = null,
-    burnableBy = [],
+    matchDoneBy = [],
+    matchAttempts = [],
+    gridVersions = [],
     reveals = [],
     phase = "playing",
     settings = settingsForPreset("easy"),
@@ -145,6 +150,7 @@ export function makeFixture(options: FixtureOptions): GameState {
     isHost: index === 0,
     connected: true,
     grid,
+    gridVersion: gridVersions[index] ?? 0,
     peekTokens: peekTokens[index] ?? 0,
     queenTokens: queenTokens[index] ?? 0,
     disconnectedAt: null,
@@ -159,7 +165,8 @@ export function makeFixture(options: FixtureOptions): GameState {
     drawPile,
     discardPile,
     dutchCallerId,
-    burnableBy,
+    matchDoneBy,
+    matchAttempts,
     reveals,
     batchPeeks: [],
     rngSeed: 1,
@@ -303,22 +310,36 @@ function nextAction(
       if (!active) return null;
       if (active.grid.length > 0 && rng.next() < 0.5) {
         return {
-          action: { type: "swapDrawn", cardIndex: rng.int(active.grid.length) },
+          action: {
+            type: "swapDrawn",
+            cardIndex: rng.int(active.grid.length),
+            gridVersion: active.gridVersion,
+          },
           actor: active.id,
         };
       }
       return { action: { type: "discardDrawn" }, actor: active.id };
     }
     case "matchWindow": {
-      for (const playerId of state.burnableBy) {
-        const player = state.players.find((entry) => entry.id === playerId);
-        if (!player) continue;
+      const pending = state.players.filter(
+        (player) => !state.matchDoneBy.includes(player.id),
+      );
+      for (const player of pending) {
         const index = player.grid.findIndex((card) => card.rank === step.rank);
         if (index >= 0) {
-          return { action: { type: "burn", cardIndex: index }, actor: playerId };
+          return {
+            action: {
+              type: "burn",
+              cardIndex: index,
+              gridVersion: player.gridVersion,
+            },
+            actor: player.id,
+          };
         }
       }
-      return null;
+      // Nobody left can match: resolve one pending player with "No match".
+      const next = pending[0];
+      return next ? { action: { type: "finishMatching" }, actor: next.id } : null;
     }
     case "awaitPeek": {
       const player = state.players.find((entry) => entry.peekTokens > 0);

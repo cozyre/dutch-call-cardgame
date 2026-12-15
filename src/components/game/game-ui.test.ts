@@ -4,19 +4,33 @@ import {
   boardHeadline,
   canPickQueenTarget,
   cardName,
+  compactMobileOwnGridSpec,
   describeGameEvent,
   desktopOwnGridSpec,
+  drawnCardSummary,
+  eventTone,
   formatClock,
   gridColumns,
   isRevealDisplayed,
   isSameSlot,
   matchBannerBody,
+  matchFeedbackFor,
+  matchProgress,
+  mergeToast,
   mobileOwnGridSpec,
   opponentGridSpec,
+  ownCardsHint,
+  peekAnnouncementFor,
+  peekBadgeFor,
+  peekSlotsFor,
   rankArticle,
+  queenSwapCopy,
   rankLabel,
+  revealFaceHidesAt,
   seatStatus,
+  statusCopy,
   wrongBurnCopy,
+  type ToastItem,
 } from "./game-ui";
 import { card, makeFixture } from "@/game/testkit";
 
@@ -25,7 +39,10 @@ const START = 1_000;
 function viewFor(setup: {
   step?: Parameters<typeof makeFixture>[0]["step"];
   grids?: Parameters<typeof makeFixture>[0]["grids"];
-  burnableBy?: string[];
+  matchDoneBy?: string[];
+  matchAttempts?: Parameters<typeof makeFixture>[0]["matchAttempts"];
+  gridVersions?: number[];
+  reveals?: Parameters<typeof makeFixture>[0]["reveals"];
   disconnected?: boolean;
   turnIndex?: number;
 }) {
@@ -33,7 +50,10 @@ function viewFor(setup: {
     grids: setup.grids ?? [[card("5", "S"), card("6", "H")], [card("7", "D"), card("8", "C")], [card("9", "S")]],
     step: setup.step ?? { kind: "turnStart" },
     turnIndex: setup.turnIndex ?? 0,
-    burnableBy: setup.burnableBy ?? [],
+    matchDoneBy: setup.matchDoneBy ?? [],
+    matchAttempts: setup.matchAttempts ?? [],
+    gridVersions: setup.gridVersions ?? [],
+    reveals: setup.reveals ?? [],
   });
   if (setup.disconnected) {
     state.players[1].connected = false;
@@ -71,12 +91,16 @@ describe("grid layout", () => {
     }
   });
 
-  it("mobile: ≤ 6 cards use L in 3 columns, 7+ use M in 4–5", () => {
+  it("mobile: L/M/S steps keep the grid inside 4 rows × 5 columns", () => {
     expect(mobileOwnGridSpec(6)).toEqual({ size: "L", columns: 3 });
     expect(mobileOwnGridSpec(7)).toEqual({ size: "M", columns: 4 });
-    expect(mobileOwnGridSpec(9)).toEqual({ size: "M", columns: 5 });
+    expect(compactMobileOwnGridSpec(6)).toEqual({ size: "M", columns: 3 });
+    expect(compactMobileOwnGridSpec(7)).toEqual({ size: "S", columns: 5 });
+    expect(compactMobileOwnGridSpec(20)).toEqual({ size: "S", columns: 5 });
+    expect(mobileOwnGridSpec(9)).toEqual({ size: "M", columns: 4 });
     expect(mobileOwnGridSpec(12)).toEqual({ size: "M", columns: 4 });
-    expect(mobileOwnGridSpec(20)).toEqual({ size: "M", columns: 5 });
+    expect(mobileOwnGridSpec(13)).toEqual({ size: "S", columns: 5 });
+    expect(mobileOwnGridSpec(20)).toEqual({ size: "S", columns: 5 });
   });
 
   it("desktop: the player's grid is a row of L cards", () => {
@@ -172,13 +196,16 @@ describe("event copy", () => {
 
   it("names the rank of a correct burn", () => {
     expect(
-      describeGameEvent({ type: "burned", playerId: "p1", rank: "5", correct: true }, { players }),
+      describeGameEvent(
+        { type: "burned", playerId: "p1", rank: "5", correct: true, cardIndex: 0, penalty: false },
+        { players },
+      ),
     ).toBe("Player 2 matched a 5 and discarded it");
   });
 
   it("never names the rank of a wrong burn", () => {
     const copy = describeGameEvent(
-      { type: "burned", playerId: "p1", rank: null, correct: false },
+      { type: "burned", playerId: "p1", rank: null, correct: false, cardIndex: 0, penalty: true },
       { players },
     );
     expect(copy).toBe("Player 2 burned the wrong card");
@@ -186,7 +213,7 @@ describe("event copy", () => {
   });
 
   it("describes discards and draws", () => {
-    expect(describeGameEvent({ type: "cardDiscarded", playerId: "p0", rank: "5", suit: "S" }, { players })).toBe(
+    expect(describeGameEvent({ type: "cardDiscarded", playerId: "p0", rank: "5", suit: "S", cardIndex: null }, { players })).toBe(
       "Player 1 discarded a 5",
     );
     expect(describeGameEvent({ type: "cardDrawn", playerId: "p0" }, { players })).toBe("Player 1 drew a card");
@@ -203,23 +230,93 @@ describe("event copy", () => {
 
 describe("match banner copy", () => {
   it("addresses the active player", () => {
-    const view = viewFor({ step: { kind: "matchWindow", rank: "7", deadlineAt: START + 30_000 }, burnableBy: ["p0", "p1"] });
+    const view = viewFor({ step: { kind: "matchWindow", rank: "7", deadlineAt: START + 30_000 } });
     expect(matchBannerBody(view, "Player 1", "7")).toBe(
-      "You discarded a 7. Tap a card of the same rank to burn it, or wait for the timer.",
+      "You discarded a 7. Tap a matching card to burn it, or choose No match.",
     );
   });
 
   it("addresses everyone else", () => {
-    const view = viewFor({ step: { kind: "matchWindow", rank: "7", deadlineAt: START + 30_000 }, burnableBy: ["p0", "p1"], turnIndex: 1 });
+    const view = viewFor({ step: { kind: "matchWindow", rank: "7", deadlineAt: START + 30_000 }, turnIndex: 1 });
     expect(matchBannerBody(view, "Player 2", "7")).toBe(
-      "Player 2 discarded a 7. Everyone can tap a card they think is a 7 until the timer ends.",
+      "Player 2 discarded a 7. Burn a matching card, or choose No match.",
     );
+  });
+});
+
+describe("match window progress", () => {
+  const windowView = () =>
+    viewFor({
+      step: { kind: "matchWindow", rank: "7", deadlineAt: START + 20_000 },
+      matchDoneBy: ["p1"],
+      matchAttempts: [
+        { playerId: "p0", cardIndex: 0, correct: true, penalty: false },
+      ],
+    });
+
+  it("counts every finished player and names who is still pending on desktop", () => {
+    expect(matchProgress(windowView())).toBe("1/3 done");
+    expect(matchProgress(windowView(), true)).toBe(
+      "1/3 done · waiting for Player 1, Player 3",
+    );
+  });
+
+  it("reports done and pending from matchDoneBy", () => {
+    expect(windowView().matchWindow?.done).toEqual(["p1"]);
+    expect(windowView().matchWindow?.pending).toEqual(["p0", "p2"]);
+  });
+
+  it("reports the viewer's private attempt counts from myMatch", () => {
+    expect(windowView().myMatch).toEqual({
+      done: false,
+      attempts: 1,
+      correct: 1,
+      wrong: 0,
+      penalties: 0,
+      last: "correct",
+    });
+  });
+
+  it("is null outside a window", () => {
+    expect(matchProgress(viewFor({}))).toBeNull();
+  });
+});
+
+describe("peek visibility", () => {
+  const peeking = () =>
+    viewFor({
+      reveals: [
+        {
+          playerId: "p0",
+          cardIndex: 1,
+          cardId: "d0-H-6",
+          until: START + 8_000,
+          kind: "jack",
+        },
+        {
+          playerId: "p1",
+          cardIndex: 0,
+          cardId: "d0-D-7",
+          until: START + 8_000,
+          kind: "jack",
+        },
+      ],
+    });
+
+  it("marks the slot the peeker is looking at", () => {
+    expect([...peekSlotsFor(peeking(), "p1")]).toEqual([0]);
+    expect([...peekSlotsFor(peeking(), "p0")]).toEqual([1]);
+  });
+
+  it("labels the seat with the card number, never its value", () => {
+    expect(peekBadgeFor(peeking(), "p1")).toBe("peeking card 1");
+    expect(peekBadgeFor(peeking(), "p2")).toBeNull();
   });
 });
 
 describe("wrong burn copy", () => {
   it("matches the design sentence and never includes a rank", () => {
-    expect(wrongBurnCopy()).toBe("Wrong guess — penalty card added");
+    expect(wrongBurnCopy()).toBe("Wrong guess — tap another card to try again");
   });
 });
 
@@ -232,9 +329,233 @@ describe("reveal display window", () => {
     expect(isRevealDisplayed(until, START + 3_001)).toBe(false);
   });
 
+  it("reports when the face re-hides (used to delay a penalty drop)", () => {
+    expect(revealFaceHidesAt(until)).toBe(START + 3_000);
+  });
+
   it("never displays the face past the server window", () => {
     expect(isRevealDisplayed(until, until - 1)).toBe(false);
     expect(isRevealDisplayed(until, until)).toBe(false);
     expect(isRevealDisplayed(until, until + 10_000)).toBe(false);
+  });
+});
+
+
+describe("Phase 7 repeat-match copy and helpers", () => {
+  const windowView = (attempts: Parameters<typeof viewFor>[0]["matchAttempts"], doneBy: string[] = ["p1", "p2"]) =>
+    viewFor({
+      step: { kind: "matchWindow", rank: "7", deadlineAt: START + 20_000 },
+      matchDoneBy: doneBy,
+      matchAttempts: attempts,
+    });
+
+  it("renders 2/4 done and names the waiting players only in detailed mode", () => {
+    const state = makeFixture({
+      grids: [
+        [card("5", "S")],
+        [card("6", "H")],
+        [card("7", "D")],
+        [card("8", "C")],
+      ],
+      step: { kind: "matchWindow", rank: "4", deadlineAt: START + 20_000 },
+      matchDoneBy: ["p1", "p2"],
+    });
+    const view = projectView(state, "p0", START);
+    expect(matchProgress(view)).toBe("2/4 done");
+    expect(matchProgress(view, true)).toBe(
+      "2/4 done · waiting for Player 1, Player 4",
+    );
+  });
+
+  it("describes done, wrong, correct and repeat attempts without naming a wrong card", () => {
+    const wrong = windowView([
+      { playerId: "p0", cardIndex: 1, correct: false, penalty: true },
+    ]);
+    expect(matchBannerBody(wrong, "Player 1", "7")).toContain(
+      "Wrong guess — tap another card to try again",
+    );
+    const repeated = windowView([
+      { playerId: "p0", cardIndex: 1, correct: false, penalty: true },
+      { playerId: "p0", cardIndex: 0, correct: false, penalty: true },
+    ]);
+    expect(matchFeedbackFor(repeated)).toBe("wrong");
+    expect(matchBannerBody(repeated, "Player 1", "7")).not.toContain("5");
+
+    const correct = windowView([
+      { playerId: "p0", cardIndex: 0, correct: true, penalty: false },
+    ]);
+    expect(matchFeedbackFor(correct)).toBe("correct");
+    expect(matchBannerBody(correct, "Player 1", "7")).toContain(
+      "You matched a 7",
+    );
+
+    const done = windowView(
+      [{ playerId: "p0", cardIndex: 0, correct: true, penalty: false }],
+      ["p0", "p1", "p2"],
+    );
+    expect(matchFeedbackFor(done)).toBe("none");
+    expect(matchBannerBody(done, "Player 1", "7")).toContain("No match for you");
+  });
+
+  it("clears feedback on the next attempt and derives it from myMatch.last", () => {
+    const cleared = windowView([]);
+    expect(matchFeedbackFor(cleared)).toBe("none");
+    expect(matchFeedbackFor(viewFor({}))).toBe("none");
+  });
+
+  it("describes matchDone, window close, Jack discards and wrong burns", () => {
+    const { players } = viewFor({});
+    expect(
+      describeGameEvent(
+        { type: "matchDone", playerId: "p1", reason: "player" },
+        { players },
+      ),
+    ).toBe("Player 2 finished matching");
+    expect(
+      describeGameEvent(
+        { type: "matchDone", playerId: "p1", reason: "system" },
+        { players },
+      ),
+    ).toBe("Player 2 is out for this match window");
+    expect(
+      describeGameEvent(
+        { type: "matchWindowClosed", reason: "allDone" },
+        { players },
+      ),
+    ).toBeNull();
+    expect(
+      describeGameEvent(
+        { type: "cardDiscarded", playerId: "p0", rank: "J", suit: "S", cardIndex: 0 },
+        { players },
+      ),
+    ).toContain("everyone can peek when the window closes");
+    expect(
+      describeGameEvent(
+        {
+          type: "burned",
+          playerId: "p1",
+          rank: null,
+          correct: false,
+          cardIndex: 0,
+          penalty: true,
+        },
+        { players },
+      ),
+    ).toBe("Player 2 burned the wrong card");
+  });
+
+  it("handles grids beyond the 20-card deal cap", () => {
+    expect(mobileOwnGridSpec(21)).toEqual({ size: "S", columns: 5 });
+    expect(compactMobileOwnGridSpec(21)).toEqual({ size: "S", columns: 5 });
+    expect(desktopOwnGridSpec(21)).toEqual({ size: "L", columns: 6 });
+  });
+
+  it("summarises the drawn card and the own-cards hint per interaction state", () => {
+    expect(drawnCardSummary("10", "H", 10)).toBe("10 of hearts · 10 points");
+    expect(drawnCardSummary("A", "S", 1)).toBe("Ace of spades · 1 point");
+
+    const wrong = windowView([
+      { playerId: "p0", cardIndex: 0, correct: false, penalty: true },
+    ]);
+    expect(ownCardsHint(wrong, true, false)).toContain("tap another card");
+    const correct = windowView([
+      { playerId: "p0", cardIndex: 0, correct: true, penalty: false },
+    ]);
+    expect(ownCardsHint(correct, true, false)).toContain("No match");
+    const done = windowView([], ["p0", "p1", "p2"]);
+    expect(ownCardsHint(done, true, false)).toBe("No match — waiting for the others");
+
+    const choice = viewFor({
+      step: {
+        kind: "awaitChoice",
+        drawn: card("9", "C"),
+        deadlineAt: START + 30_000,
+        selectedIndex: 1,
+      } as never,
+    });
+    expect(ownCardsHint(choice, true, false)).toContain("Card selected");
+    expect(statusCopy(choice, [])).toContain("Card selected");
+  });
+
+  it("keeps status and queen-swap copy state-driven", () => {
+    const queen = viewFor({
+      step: { kind: "awaitQueenSwap", deadlineAt: START + 30_000, resolverId: "p0" },
+      turnIndex: 0,
+    });
+    expect(queenSwapCopy(queen, [])).toContain("Pick any two cards");
+    expect(
+      queenSwapCopy(queen, [{ playerId: "p0", cardIndex: 0 }]),
+    ).toBe("Pick the second card.");
+    expect(
+      queenSwapCopy(queen, [
+        { playerId: "p0", cardIndex: 0 },
+        { playerId: "p1", cardIndex: 0 },
+      ]),
+    ).toBe("Both cards picked. Swap them, or skip.");
+  });
+
+  it("collapses duplicate toasts inside the dedupe window and caps the stack", () => {
+    const base: ToastItem = {
+      id: 1,
+      message: "Player 2 burned the wrong card",
+      tone: "danger",
+      count: 1,
+      at: START,
+    };
+    const merged = mergeToast([base], { ...base, id: 2, at: START + 500 });
+    expect(merged).toHaveLength(1);
+    expect(merged[0].count).toBe(2);
+    expect(merged[0].id).toBe(2);
+    const later = mergeToast(merged, { ...base, id: 3, at: START + 2_000 });
+    expect(later).toHaveLength(2);
+    const capped = mergeToast(
+      [base, { ...base, id: 2, at: START + 1_500 }],
+      { ...base, id: 3, message: "Another", at: START + 2_500 },
+      { max: 2 },
+    );
+    expect(capped).toHaveLength(2);
+    expect(capped[1].message).toBe("Another");
+  });
+
+  it("triggers the peek announcement at setup and at a peek phase with tokens", () => {
+    expect(
+      peekAnnouncementFor(
+        viewFor({ step: { kind: "setupPeek", deadlineAt: START + 30_000 } }),
+      ),
+    ).toEqual({ title: "Everyone can peek!", detail: "Tap one of your cards." });
+    expect(peekAnnouncementFor(viewFor({}))).toBeNull();
+    const awaiting = makeFixture({
+      grids: [[card("5", "S")], [card("6", "H")]],
+      step: { kind: "awaitPeek", deadlineAt: START + 30_000 },
+      peekTokens: [1, 0],
+    });
+    expect(peekAnnouncementFor(projectView(awaiting, "p0", START))).not.toBeNull();
+    expect(
+      peekAnnouncementFor(
+        projectView(
+          makeFixture({
+            grids: [[card("5", "S")], [card("6", "H")]],
+            step: { kind: "awaitPeek", deadlineAt: START + 30_000 },
+            peekTokens: [0, 0],
+          }),
+          "p0",
+          START,
+        ),
+      ),
+    ).toBeNull();
+  });
+
+  it("tones a correct burn as success and everything else as neutral", () => {
+    expect(
+      eventTone({
+        type: "burned",
+        playerId: "p0",
+        rank: "7",
+        correct: true,
+        cardIndex: 0,
+        penalty: false,
+      }),
+    ).toBe("success");
+    expect(eventTone({ type: "turnPassed", playerId: "p0" })).toBe("neutral");
   });
 });

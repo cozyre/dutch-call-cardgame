@@ -1,20 +1,21 @@
 import type { Server } from "socket.io";
-import { applyTimeout, pruneExpiredReveals } from "../game/engine";
 import type { RoomManager } from "./rooms";
 import type { SessionRegistry } from "./session";
-import { broadcastViews } from "./transport";
+import { settleRoomState } from "./transport";
 
 /**
  * The deadline sweeper (plan §7).
  *
  * One interval drives every server-enforced clock in the game:
- *  - the 30 s draw decision, match window, setup peek and ability windows
+ *  - the 30 s draw decision, 20 s match window, setup peek and ability windows
  *    (delegated to the engine's `applyTimeout`)
  *  - the 8 s reveal window (expired reveals are pruned and the view is
  *    re-projected, so a client never keeps a value past its deadline)
  *  - the 60 s reconnect grace (an unrecovered seat is forfeited)
  *
- * The sweeper is the only place where wall-clock time enters the game.
+ * The sweeper is the only place where wall-clock time enters the game. Action
+ * handling calls the same `settleRoomState` helper first, so a late action can
+ * never beat a deadline between sweeps.
  */
 
 export const DEFAULT_SWEEP_INTERVAL_MS = 500;
@@ -86,34 +87,6 @@ export class DeadlineSweeper {
   /** Prunes expired reveals and applies the engine's timeout rules. */
   private sweepRoom(room: ReturnType<RoomManager["get"]> & object, now: number): boolean {
     if (!room.state) return false;
-    let changed = false;
-
-    const pruned = pruneExpiredReveals(room.state, now);
-    if (pruned !== room.state) {
-      room.state = pruned;
-      changed = true;
-    }
-
-    const timeout = applyTimeout(room.state, now);
-    if (timeout) {
-      if (!timeout.ok) {
-        // The engine refused the timeout: keep the state and try again.
-        return changed;
-      }
-      room.state = timeout.state;
-      changed = true;
-      for (const event of timeout.events) {
-        this.ctx.io.to(room.code).emit("game:event", { event });
-      }
-    }
-
-    if (this.ctx.rooms.applyPendingForfeits(room)) {
-      changed = true;
-    }
-
-    if (changed) {
-      broadcastViews(this.ctx, room.code, now);
-    }
-    return changed;
+    return settleRoomState(this.ctx, room, now);
   }
 }

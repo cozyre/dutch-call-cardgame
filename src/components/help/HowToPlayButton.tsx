@@ -9,6 +9,8 @@ type HelpAppearance = "link" | "ghost";
 interface HowToPlayButtonProps {
   appearance?: HelpAppearance;
   className?: string;
+  /** Icon-only trigger for the compact board header. */
+  iconOnly?: boolean;
 }
 
 const APPEARANCES: Record<HelpAppearance, string> = {
@@ -24,6 +26,7 @@ const APPEARANCES: Record<HelpAppearance, string> = {
 export function HowToPlayButton({
   appearance = "ghost",
   className,
+  iconOnly = false,
 }: HowToPlayButtonProps) {
   const [open, setOpen] = useState(false);
   const previouslyFocused = useRef<HTMLElement | null>(null);
@@ -51,6 +54,7 @@ export function HowToPlayButton({
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
+        aria-label={iconOnly ? "How to play" : undefined}
         onClick={openDialog}
         className={cn(
           "inline-flex h-[52px] shrink-0 items-center justify-center gap-2 rounded-pill text-body font-medium",
@@ -61,7 +65,7 @@ export function HowToPlayButton({
         )}
       >
         <HelpIcon />
-        How to play
+        {iconOnly ? null : "How to play"}
       </button>
       {open ? <HowToPlayDialog onClose={closeDialog} /> : null}
     </>

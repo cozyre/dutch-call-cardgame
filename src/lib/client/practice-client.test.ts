@@ -38,7 +38,11 @@ function playUntilOver(client: LocalGameClient, bumpClock: () => void): void {
           // Alternate swap and discard so both paths are exercised.
           if (view.canSwapDrawn && swaps % 2 === 0) {
             swaps += 1;
-            action = { type: "swapDrawn", cardIndex: swaps % Math.max(1, view.myGrid.length) };
+            action = {
+              type: "swapDrawn",
+              cardIndex: swaps % Math.max(1, view.myGrid.length),
+              gridVersion: view.myGridVersion,
+            };
           } else if (view.canDiscardDrawn) {
             action = { type: "discardDrawn" };
           }
@@ -51,7 +55,13 @@ function playUntilOver(client: LocalGameClient, bumpClock: () => void): void {
           const target = view.myGrid.find(
             (entry) => entry.revealed?.rank === windowRank,
           );
-          if (target) action = { type: "burn", cardIndex: target.index };
+          if (target) {
+            action = {
+              type: "burn",
+              cardIndex: target.index,
+              gridVersion: view.myGridVersion,
+            };
+          }
         }
         break;
       }

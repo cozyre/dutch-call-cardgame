@@ -2,11 +2,13 @@
 
 import { CardSlot } from "./CardSlot";
 import { CARD_SIZES, type CardSize } from "@/components/card/CardBack";
-import type { GridCardView, Target } from "@/game/types";
+import type { GridCardView } from "@/game/types";
 import { cn } from "@/lib/format";
 
 interface PlayerGridProps {
-  /** The viewer's own grid (values may be revealed) or an opponent's. */
+  /** Owner of this grid, used as the card-flight / interaction DOM hook. */
+  playerId: string;
+  /** The viewer's own grid (values may be revealed). */
   grid: GridCardView[];
   size: CardSize;
   columns: number;
@@ -20,17 +22,22 @@ interface PlayerGridProps {
   onSlotClick?: (index: number) => void;
   /** Accessible verb for a selectable slot ("peek at", "burn", …). */
   actionVerb?: string;
+  /** Gap between slots, px. Narrower on mobile to keep the board one screen. */
+  gap?: number;
+  /** A slot that just arrived (a penalty card) — it drops in immediately. */
+  enterIndex?: number | null;
+  /** The viewer's latest wrong-match slot — brief danger shake ring. */
+  wrongIndex?: number | null;
   className?: string;
 }
 
-const SLOT_GAP_PX = 12;
-
 /**
- * A card grid: the player's own (interactive, reveals possible) or an
- * opponent's (always face-down). Cards wrap before they shrink — slots keep
- * their fixed size and flow into a new row, so the grid never distorts.
+ * A card grid: the player's own (interactive, reveals possible). Cards wrap
+ * before they shrink — slots keep their fixed size and flow into a new row,
+ * so the grid never distorts.
  */
 export function PlayerGrid({
+  playerId,
   grid,
   size,
   columns,
@@ -38,18 +45,34 @@ export function PlayerGrid({
   faceSlots,
   onSlotClick,
   actionVerb,
+  gap = 12,
+  enterIndex = null,
+  wrongIndex = null,
   className,
 }: PlayerGridProps) {
-  const { width } = CARD_SIZES[size];
+  const { width, height } = CARD_SIZES[size];
   return (
     <div
-      className={cn("flex flex-wrap content-start gap-x-3 gap-y-3", className)}
-      style={{ maxWidth: columns * width + (columns - 1) * SLOT_GAP_PX }}
+      className={cn("flex flex-wrap content-start", className)}
+      style={{
+        gap,
+        maxWidth: columns * width + (columns - 1) * gap,
+      }}
     >
       {grid.map((entry) => {
         const state = slotStates[entry.index] ?? "idle";
         return (
-          <div key={entry.index} style={{ width, height: CARD_SIZES[size].height }} className="shrink-0">
+          <div
+            key={entry.index}
+            data-card-player={playerId}
+            data-card-index={entry.index}
+            style={{ width, height }}
+            className={cn(
+              "shrink-0",
+              entry.index === enterIndex && "animate-penalty",
+              entry.index === wrongIndex && "animate-wrong-shake",
+            )}
+          >
             <CardSlot
               card={entry}
               size={size}
@@ -61,29 +84,11 @@ export function PlayerGrid({
                   ? `${actionVerb} card ${entry.index + 1}`
                   : undefined
               }
+              wrong={entry.index === wrongIndex}
             />
           </div>
         );
       })}
     </div>
   );
-}
-
-/**
- * Opponent grids are picked by player id + index during a queen swap, so the
- * parent needs selectable states keyed by index for a specific owner.
- */
-export function opponentSlotStates(
-  grid: GridCardView[],
-  picks: Target[],
-  ownerId: string,
-): Record<number, "selectable" | "selected"> {
-  const states: Record<number, "selectable" | "selected"> = {};
-  for (const entry of grid) {
-    const picked = picks.some(
-      (pick) => pick.playerId === ownerId && pick.cardIndex === entry.index,
-    );
-    states[entry.index] = picked ? "selected" : "selectable";
-  }
-  return states;
 }

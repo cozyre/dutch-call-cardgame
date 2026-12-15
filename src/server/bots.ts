@@ -271,17 +271,29 @@ export class Bot {
         return;
       }
       case "matchWindow": {
-        // Burn a card that matches the window — but only one the bot has
-        // actually seen. The bot reads its own grid, which the plan allows
-        // for a test harness.
-        if (!view.canBurn || !view.matchWindow || this.actedStepKey === stepKey) return;
+        // Burn every matching card the bot has actually seen; each view
+        // after a burn has a new gridVersion/attempt count, so the bot may
+        // legitimately act again in the same window (plan A21).
+        if (!view.matchWindow) return;
         const target = view.matchWindow.rank;
         const match = view.myGrid.find(
           (card) => card.revealed && card.revealed.rank === target,
         );
-        if (!match) return;
-        this.actedStepKey = stepKey;
-        this.act({ type: "burn", cardIndex: match.index });
+        const burnKey = `${stepKey}|burn|${view.myGridVersion}|${view.myMatch?.attempts ?? 0}`;
+        if (match && view.canBurn && this.actedStepKey !== burnKey) {
+          this.actedStepKey = burnKey;
+          this.act({
+            type: "burn",
+            cardIndex: match.index,
+            gridVersion: view.myGridVersion,
+          });
+          return;
+        }
+        const doneKey = `${stepKey}|done`;
+        if (view.canFinishMatching && this.actedStepKey !== doneKey) {
+          this.actedStepKey = doneKey;
+          this.act({ type: "finishMatching" });
+        }
         return;
       }
       case "awaitQueenSwap": {

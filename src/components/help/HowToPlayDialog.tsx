@@ -93,9 +93,12 @@ export function HowToPlayDialog({ onClose }: HowToPlayDialogProps) {
               title="Match window"
               visual={<HelpMatchVisual />}
             >
-              Whenever a card is discarded, everyone gets 30 seconds to burn
-              cards of the same rank from their own grid. A correct burn removes
-              the card; a wrong guess adds a face-down penalty card.
+              Whenever a card is discarded, everyone gets 20 seconds to burn
+              cards of the same rank from their own grid. You may keep trying:
+              a correct burn removes the card, and a wrong guess briefly shows
+              you that card before a face-down penalty card is added from the
+              centre pile. Choose “No match” when you are done — it is final,
+              and the window closes early once everyone has finished matching.
             </HelpStep>
 
             <HelpStep

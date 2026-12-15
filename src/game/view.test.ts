@@ -54,7 +54,6 @@ describe("view projection (plan §4.4)", () => {
       drawPile: [card("10", "H"), card("J", "D")],
       discardPile: [card("2", "S"), card("3", "H")],
       step: { kind: "matchWindow", rank: "3", deadlineAt: START + 30_000 },
-      burnableBy: ["p0", "p1"],
     });
     state.players[1].connected = false;
     state.players[1].disconnectedAt = START - 18_000;
@@ -83,8 +82,8 @@ describe("view projection (plan §4.4)", () => {
     const state = makeFixture({
       grids: [[card("5", "S")], [card("6", "H")]],
       reveals: [
-        { playerId: "p0", cardIndex: 0, cardId: "d0-S-5", until: START + 8_000 },
-        { playerId: "p1", cardIndex: 0, cardId: "d0-H-6", until: START + 8_000 },
+        { playerId: "p0", cardIndex: 0, cardId: "d0-S-5", until: START + 8_000, kind: "jack" },
+        { playerId: "p1", cardIndex: 0, cardId: "d0-H-6", until: START + 8_000, kind: "jack" },
       ],
     });
     const mine = projectView(state, "p0", START);
@@ -99,7 +98,7 @@ describe("view projection (plan §4.4)", () => {
   it("drops a reveal once it expired", () => {
     const state = makeFixture({
       grids: [[card("5", "S")], [card("6", "H")]],
-      reveals: [{ playerId: "p0", cardIndex: 0, cardId: "d0-S-5", until: START + 8_000 }],
+      reveals: [{ playerId: "p0", cardIndex: 0, cardId: "d0-S-5", until: START + 8_000, kind: "jack" }],
     });
     const view = projectView(state, "p0", START + 8_001);
     expect(view.myGrid[0].revealed).toBeNull();
@@ -109,7 +108,7 @@ describe("view projection (plan §4.4)", () => {
   it("kills a reveal when a queen swap replaces the card in that slot", () => {
     const state = makeFixture({
       grids: [[card("5", "S")], [card("6", "H")]],
-      reveals: [{ playerId: "p0", cardIndex: 0, cardId: "d0-S-5", until: START + 8_000 }],
+      reveals: [{ playerId: "p0", cardIndex: 0, cardId: "d0-S-5", until: START + 8_000, kind: "jack" }],
     });
     const swapped = {
       ...state,
@@ -150,14 +149,159 @@ describe("view projection (plan §4.4)", () => {
     const state = makeFixture({
       grids: [[card("5", "S")], [card("6", "H")]],
       step: { kind: "matchWindow", rank: "4", deadlineAt: START + 30_000 },
-      burnableBy: ["p0", "p1"],
     });
-    expect(projectView(state, "p0", START).matchWindow).toEqual({
+    expect(projectView(state, "p0", START).matchWindow).toMatchObject({
       rank: "4",
       deadlineAt: START + 30_000,
     });
     expect(projectView(state, "p1", START).matchWindow).not.toBeNull();
     expect(projectView(state, "p0", START).canBurn).toBe(true);
+  });
+
+  it("reports the window's progress and the viewer's private match counts", () => {
+    const state = makeFixture({
+      grids: [[card("5", "S")], [card("6", "H")], [card("7", "D")]],
+      step: { kind: "matchWindow", rank: "4", deadlineAt: START + 20_000 },
+      matchDoneBy: ["p1"],
+      matchAttempts: [
+        { playerId: "p0", cardIndex: 0, correct: false, penalty: true },
+        { playerId: "p0", cardIndex: 0, correct: true, penalty: false },
+        { playerId: "p1", cardIndex: 0, correct: false, penalty: false },
+      ],
+    });
+    const view = projectView(state, "p0", START);
+    expect(view.matchWindow).toEqual({
+      rank: "4",
+      deadlineAt: START + 20_000,
+      done: ["p1"],
+      pending: ["p0", "p2"],
+      total: 3,
+    });
+    expect(view.canFinishMatching).toBe(true);
+    expect(view.myMatch).toEqual({
+      done: false,
+      attempts: 2,
+      correct: 1,
+      wrong: 1,
+      penalties: 1,
+      last: "correct",
+    });
+    expect(view.myGridVersion).toBe(0);
+
+    const p1View = projectView(state, "p1", START);
+    expect(p1View.canFinishMatching).toBe(false);
+    expect(p1View.canBurn).toBe(false);
+    expect(p1View.myMatch).toMatchObject({ done: true, attempts: 1 });
+    expect(projectView(state, "p2", START).myMatch).toEqual({
+      done: false,
+      attempts: 0,
+      correct: 0,
+      wrong: 0,
+      penalties: 0,
+      last: null,
+    });
+    // No opponent's card identity leaks through match attempt metadata.
+    expect(JSON.stringify(view)).not.toContain("d0-D-7");
+  });
+
+  it("reports the viewer's own gridVersion from the player state", () => {
+    const state = makeFixture({
+      grids: [[card("5", "S")], [card("6", "H")], [card("7", "D")]],
+      gridVersions: [3, 5, 0],
+    });
+    expect(projectView(state, "p0", START).myGridVersion).toBe(3);
+    expect(projectView(state, "p1", START).myGridVersion).toBe(5);
+    expect(projectView(state, "p2", START).myGridVersion).toBe(0);
+  });
+
+  it("reveals a wrong match to the burner only and never leaks the card id", () => {
+    const state = makeFixture({
+      grids: [[card("5", "S"), card("6", "H")], [card("7", "D")]],
+      reveals: [
+        {
+          playerId: "p0",
+          cardIndex: 0,
+          cardId: "d0-S-5",
+          until: START + 8_000,
+          kind: "wrongMatch",
+        },
+      ],
+    });
+    const mine = projectView(state, "p0", START);
+    expect(mine.myGrid[0].revealed).toEqual({ rank: "5", suit: "S", value: 5 });
+    const theirs = projectView(state, "p1", START);
+    expect(theirs.myGrid[0].revealed).toBeNull();
+    expect(theirs.activePeeks).toEqual([
+      {
+        playerId: "p0",
+        targetPlayerId: "p0",
+        cardIndex: 0,
+        until: START + 8_000,
+        kind: "wrongMatch",
+      },
+    ]);
+    expect(JSON.stringify(theirs)).not.toContain("d0-S-5");
+  });
+
+  it("picks the latest live reveal when a slot has several", () => {
+    const state = makeFixture({
+      grids: [[card("5", "S")]],
+      reveals: [
+        { playerId: "p0", cardIndex: 0, cardId: "d0-S-5", until: START + 4_000, kind: "wrongMatch" },
+        { playerId: "p0", cardIndex: 0, cardId: "d0-S-5", until: START + 8_000, kind: "wrongMatch" },
+      ],
+    });
+    const view = projectView(state, "p0", START);
+    expect(view.myGrid[0].revealedUntil).toBe(START + 8_000);
+    expect(view.activePeeks[0].until).toBe(START + 8_000);
+  });
+
+  it("reports the selected slot to the active player only", () => {
+    const state = makeFixture({
+      grids: [[card("5", "S"), card("6", "H")], [card("7", "D")]],
+      drawPile: [card("9", "C")],
+      step: {
+        kind: "awaitChoice",
+        drawn: card("9", "C"),
+        selectedIndex: 1,
+        deadlineAt: START + 30_000,
+      },
+    });
+    expect(projectView(state, "p0", START).selectedIndex).toBe(1);
+    expect(projectView(state, "p1", START).selectedIndex).toBeNull();
+  });
+
+  it("publishes a live peek as slot metadata, never as a card value", () => {
+    const state = makeFixture({
+      grids: [[card("5", "S")], [card("6", "H")]],
+      reveals: [
+        { playerId: "p0", cardIndex: 0, cardId: "d0-S-5", until: START + 8_000, kind: "jack" },
+      ],
+    });
+    const view = projectView(state, "p1", START);
+    expect(view.activePeeks).toEqual([
+      {
+        playerId: "p0",
+        targetPlayerId: "p0",
+        cardIndex: 0,
+        until: START + 8_000,
+        kind: "jack",
+      },
+    ]);
+    const serialized = JSON.stringify(view);
+    expect(serialized).not.toContain("d0-S-5");
+    expect(serialized).not.toContain('"value"');
+    expect(view.myGrid[0].revealed).toBeNull();
+  });
+
+  it("drops a peek whose slot no longer holds the revealed card", () => {
+    const state = makeFixture({
+      grids: [[card("6", "S")], [card("5", "H")]],
+      reveals: [
+        { playerId: "p0", cardIndex: 0, cardId: "d0-S-5", until: START + 8_000, kind: "jack" },
+      ],
+    });
+    expect(projectView(state, "p0", START).activePeeks).toEqual([]);
   });
 
   it("computes the action flags", () => {

@@ -52,7 +52,11 @@ export function DutchCallDialog({ view, onClose, onConfirm }: DutchCallDialogPro
           <Button variant="primary" fullWidth onClick={onConfirm}>
             Call Dutch
           </Button>
-          <Button variant="secondary" fullWidth onClick={onClose}>
+          <Button
+            variant="secondary"
+            fullWidth
+            onClick={() => dialogRef.current?.close()}
+          >
             Not yet
           </Button>
         </div>

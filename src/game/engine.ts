@@ -6,6 +6,7 @@ import type {
   GameEvent,
   GameSettings,
   GameState,
+  MatchAttempt,
   PlayerId,
   PlayerState,
   Rank,
@@ -25,7 +26,8 @@ import {
 
 /** PRD §10 — server enforced timers (ms). */
 export const DRAW_DECISION_MS = 30_000;
-export const MATCH_WINDOW_MS = 30_000;
+/** Plan §12 A17 amendment: the match window is 20 seconds. */
+export const MATCH_WINDOW_MS = 20_000;
 export const SETUP_PEEK_MS = 30_000;
 export const ABILITY_WINDOW_MS = 30_000;
 /** Plan A5 — a reveal is served for 8 seconds, then it is dropped for good. */
@@ -48,6 +50,7 @@ export function createLobbyState(
       ...player,
       seat,
       grid: [],
+      gridVersion: 0,
       peekTokens: 0,
       queenTokens: 0,
       disconnectedAt: null,
@@ -56,7 +59,8 @@ export function createLobbyState(
     drawPile: [],
     discardPile: [],
     dutchCallerId: null,
-    burnableBy: [],
+    matchDoneBy: [],
+    matchAttempts: [],
     reveals: [],
     rngSeed: seed,
     rngState: seed,
@@ -80,14 +84,18 @@ export function applyAction(
       return handlePeek(pruned, actor, action.cardIndex, ctx);
     case "selectCard":
       return handleSelectCard(pruned, actor, action.cardIndex);
+    case "clearSelection":
+      return handleClearSelection(pruned, actor);
     case "draw":
       return handleDraw(pruned, actor, ctx);
     case "discardDrawn":
       return handleDiscardDrawn(pruned, actor, ctx);
     case "swapDrawn":
-      return handleSwapDrawn(pruned, actor, action.cardIndex, ctx);
+      return handleSwapDrawn(pruned, actor, action.cardIndex, action.gridVersion, ctx);
     case "burn":
-      return handleBurn(pruned, actor, action.cardIndex, ctx);
+      return handleBurn(pruned, actor, action.cardIndex, action.gridVersion, ctx);
+    case "finishMatching":
+      return handleFinishMatching(pruned, actor, ctx);
     case "dutchCall":
       return handleDutchCall(pruned, actor);
     case "queenSwap":
@@ -119,14 +127,22 @@ export function applyTimeout(state: GameState, now: number): ApplyResult | null 
       if (!actor) return null;
       const selected = pruned.step.selectedIndex;
       if (selected !== null) {
-        const swapped = handleSwapDrawn(pruned, actor.id, selected, ctx);
+        const swapped = handleSwapDrawn(
+          pruned,
+          actor.id,
+          selected,
+          actor.gridVersion,
+          ctx,
+        );
         if (swapped.ok) return swapped;
       }
       return handleDiscardDrawn(pruned, actor.id, ctx);
     }
     case "matchWindow": {
       if (now < pruned.step.deadlineAt) return null;
-      const closed = closeMatchWindow(pruned, pruned.step.deadlineAt);
+      // Close at the server clock, not the stale deadline, so the ability
+      // window that follows is not shortened by sweeper latency.
+      const closed = closeMatchWindow(pruned, now, "timeout");
       return { ok: true, state: closed.state, events: closed.events };
     }
     case "awaitPeek": {
@@ -177,6 +193,7 @@ function handleStartGame(state: GameState, actor: PlayerId, ctx: Ctx): ApplyResu
   const players = state.players.map((player, index) => ({
     ...player,
     grid: hands[index] ?? [],
+    gridVersion: 0,
     peekTokens: 1,
     queenTokens: 0,
   }));
@@ -190,7 +207,8 @@ function handleStartGame(state: GameState, actor: PlayerId, ctx: Ctx): ApplyResu
     drawPile,
     discardPile: [],
     dutchCallerId: null,
-    burnableBy: [],
+    matchDoneBy: [],
+    matchAttempts: [],
     reveals: [],
     rngState: shuffled.state,
     startedAt: ctx.now,
@@ -231,11 +249,13 @@ function handlePeek(
     ...entry,
     peekTokens: entry.peekTokens - 1,
   }));
+  const kind = state.step.kind === "setupPeek" ? "setup" : "jack";
   const reveal: Reveal = {
     playerId: actor,
     cardIndex,
     cardId: player.grid[cardIndex].id,
     until: ctx.now + REVEAL_MS,
+    kind,
   };
   const next: GameState = {
     ...state,
@@ -244,7 +264,7 @@ function handlePeek(
     batchPeeks: [...state.batchPeeks, { playerId: actor, cardIndex }],
   };
 
-  const events: GameEvent[] = [{ type: "peeked", playerId: actor, cardIndex }];
+  const events: GameEvent[] = [{ type: "peeked", playerId: actor, cardIndex, kind }];
 
   if (state.step.kind === "setupPeek") {
     if (players.every((entry) => entry.peekTokens === 0)) {
@@ -279,9 +299,30 @@ function handleSelectCard(
     return { ok: false, error: gameError("OUT_OF_RANGE", "That card is not in your grid.") };
   }
   const step = state.step;
+  // Tapping the selected card again clears it (the client may also send
+  // the explicit `clearSelection` action).
+  const selectedIndex = step.selectedIndex === cardIndex ? null : cardIndex;
   return {
     ok: true,
-    state: { ...state, step: { ...step, selectedIndex: cardIndex } },
+    state: { ...state, step: { ...step, selectedIndex } },
+    events: [],
+  };
+}
+
+function handleClearSelection(state: GameState, actor: PlayerId): ApplyResult {
+  if (state.step.kind !== "awaitChoice") {
+    return {
+      ok: false,
+      error: gameError("WRONG_PHASE", "You can only clear a card after drawing."),
+    };
+  }
+  const active = activePlayer(state);
+  if (!active || active.id !== actor) {
+    return { ok: false, error: gameError("NOT_YOUR_TURN", "It is not your turn.") };
+  }
+  return {
+    ok: true,
+    state: { ...state, step: { ...state.step, selectedIndex: null } },
     events: [],
   };
 }
@@ -327,7 +368,13 @@ function handleDiscardDrawn(state: GameState, actor: PlayerId, ctx: Ctx): ApplyR
   }
   const drawn = state.step.drawn;
   const events: GameEvent[] = [
-    { type: "cardDiscarded", playerId: actor, rank: drawn.rank, suit: drawn.suit },
+    {
+      type: "cardDiscarded",
+      playerId: actor,
+      rank: drawn.rank,
+      suit: drawn.suit,
+      cardIndex: null,
+    },
   ];
   const players = applyDiscardAbilities(state.players, actor, drawn, events);
   const next: GameState = openWindow(
@@ -342,6 +389,7 @@ function handleSwapDrawn(
   state: GameState,
   actor: PlayerId,
   cardIndex: number,
+  gridVersion: number,
   ctx: Ctx,
 ): ApplyResult {
   if (state.step.kind !== "awaitChoice") {
@@ -350,6 +398,12 @@ function handleSwapDrawn(
   const active = activePlayer(state);
   if (!active || active.id !== actor) {
     return { ok: false, error: gameError("NOT_YOUR_TURN", "It is not your turn.") };
+  }
+  if (!Number.isInteger(gridVersion) || gridVersion !== active.gridVersion) {
+    return {
+      ok: false,
+      error: gameError("STALE_VIEW", "Your grid changed — tap the card again."),
+    };
   }
   if (!Number.isInteger(cardIndex) || cardIndex < 0 || cardIndex >= active.grid.length) {
     return { ok: false, error: gameError("OUT_OF_RANGE", "That card is not in your grid.") };
@@ -360,9 +414,19 @@ function handleSwapDrawn(
   const grid = active.grid.slice();
   grid[cardIndex] = drawn;
 
-  const players = updatePlayer(state.players, actor, (entry) => ({ ...entry, grid }));
+  const players = updatePlayer(state.players, actor, (entry) => ({
+    ...entry,
+    grid,
+    gridVersion: entry.gridVersion + 1,
+  }));
   const events: GameEvent[] = [
-    { type: "cardDiscarded", playerId: actor, rank: swappedOut.rank, suit: swappedOut.suit },
+    {
+      type: "cardDiscarded",
+      playerId: actor,
+      rank: swappedOut.rank,
+      suit: swappedOut.suit,
+      cardIndex,
+    },
   ];
   const withAbilities = applyDiscardAbilities(players, actor, swappedOut, events);
   const next: GameState = openWindow(
@@ -377,20 +441,30 @@ function handleBurn(
   state: GameState,
   actor: PlayerId,
   cardIndex: number,
+  gridVersion: number,
   ctx: Ctx,
 ): ApplyResult {
   if (state.step.kind !== "matchWindow") {
     return { ok: false, error: gameError("WRONG_PHASE", "There is no match window open.") };
   }
-  if (!state.burnableBy.includes(actor)) {
+  if (state.matchDoneBy.includes(actor)) {
     return {
       ok: false,
-      error: gameError("NOT_ALLOWED", "You cannot discard a matching card right now."),
+      error: gameError("NOT_ALLOWED", "You already finished matching this window."),
     };
   }
   const player = state.players.find((entry) => entry.id === actor);
   if (!player) {
     return { ok: false, error: gameError("PLAYER_NOT_FOUND", "Unknown player.") };
+  }
+  // Optimistic-concurrency guard (plan A23). Every grid mutation bumps the
+  // version, so a tap based on an old grid can never hit a shifted card —
+  // not even after a correct burn and a penalty cancel out in length.
+  if (!Number.isInteger(gridVersion) || gridVersion !== player.gridVersion) {
+    return {
+      ok: false,
+      error: gameError("STALE_VIEW", "Your grid changed — tap the card again."),
+    };
   }
   if (!Number.isInteger(cardIndex) || cardIndex < 0 || cardIndex >= player.grid.length) {
     return { ok: false, error: gameError("OUT_OF_RANGE", "That card is not in your grid.") };
@@ -401,17 +475,37 @@ function handleBurn(
 
   if (correct) {
     const grid = player.grid.filter((_, index) => index !== cardIndex);
-    let players = updatePlayer(state.players, actor, (entry) => ({ ...entry, grid }));
+    let players = updatePlayer(state.players, actor, (entry) => ({
+      ...entry,
+      grid,
+      gridVersion: entry.gridVersion + 1,
+    }));
     const events: GameEvent[] = [
-      { type: "burned", playerId: actor, rank: card.rank, correct: true },
+      {
+        type: "burned",
+        playerId: actor,
+        rank: card.rank,
+        correct: true,
+        cardIndex,
+        penalty: false,
+      },
     ];
 
     players = applyDiscardAbilities(players, actor, card, events);
 
+    // Plan A17/A21: a correct burn is not a resolution — the player stays
+    // eligible and may match again, or signal "No match" when they are done.
+    const attempt: MatchAttempt = {
+      playerId: actor,
+      cardIndex,
+      correct: true,
+      penalty: false,
+    };
     const next: GameState = {
       ...state,
       players,
       discardPile: [...state.discardPile, card],
+      matchAttempts: [...state.matchAttempts, attempt],
     };
 
     if (grid.length === 0) {
@@ -420,38 +514,106 @@ function handleBurn(
       return { ok: true, state: over.state, events: [...events, ...over.events] };
     }
 
+    if (pendingInMatchWindow(next).length === 0) {
+      const closed = closeMatchWindow(next, ctx.now, "allDone");
+      return { ok: true, state: closed.state, events: [...events, ...closed.events] };
+    }
+
     return { ok: true, state: next, events };
   }
 
-  // Wrong burn: the card returns face down to its original slot and the
-  // player takes one penalty card from the top of the center pile (plan A3).
-  // The burned card's identity is never disclosed — it goes back into the
-  // grid face down, so nobody (not even the burner) may learn its value.
-  const events: GameEvent[] = [
-    { type: "burned", playerId: actor, rank: null, correct: false },
-  ];
+  // Wrong burn (plan A3/A21/A24): the card returns face down to its slot,
+  // the burner alone gets a private reveal (never `rank` on the event), and
+  // one penalty card is drawn from the top of the center pile when one is
+  // available. The player stays eligible and may try again — no cap, no
+  // cooldown. Penalty cards are taken in server arrival order, because
+  // actions are applied serially.
   let players = state.players;
   let drawPile = state.drawPile;
-
+  let penalty = false;
   if (drawPile.length > 0) {
-    const penalty = drawPile[0];
+    penalty = true;
+    const penaltyCard = drawPile[0];
     drawPile = drawPile.slice(1);
     players = updatePlayer(players, actor, (entry) => ({
       ...entry,
-      grid: [...entry.grid, penalty],
+      grid: [...entry.grid, penaltyCard],
+      gridVersion: entry.gridVersion + 1,
     }));
-    events.push({ type: "penaltyAdded", playerId: actor });
   }
+  const reveals: Reveal[] = [
+    ...state.reveals,
+    {
+      playerId: actor,
+      cardIndex,
+      cardId: card.id,
+      until: ctx.now + REVEAL_MS,
+      kind: "wrongMatch",
+    },
+  ];
+  const events: GameEvent[] = [
+    {
+      type: "burned",
+      playerId: actor,
+      rank: null,
+      correct: false,
+      cardIndex,
+      penalty,
+    },
+    { type: "peeked", playerId: actor, cardIndex, kind: "wrongMatch" },
+  ];
+  if (penalty) events.push({ type: "penaltyAdded", playerId: actor });
 
+  const attempt: MatchAttempt = {
+    playerId: actor,
+    cardIndex,
+    correct: false,
+    penalty,
+  };
   const next: GameState = {
     ...state,
     players,
     drawPile,
-    burnableBy: state.burnableBy.filter((id) => id !== actor),
+    reveals,
+    matchAttempts: [...state.matchAttempts, attempt],
   };
 
-  if (next.burnableBy.length === 0) {
-    const closed = closeMatchWindow(next, ctx.now);
+  if (pendingInMatchWindow(next).length === 0) {
+    const closed = closeMatchWindow(next, ctx.now, "allDone");
+    return { ok: true, state: closed.state, events: [...events, ...closed.events] };
+  }
+  return { ok: true, state: next, events };
+}
+
+/**
+ * "No match": the player is done matching for this window. It is
+ * irreversible — it removes every burn right the player still had, whether
+ * they matched, missed, or did nothing yet.
+ */
+function handleFinishMatching(state: GameState, actor: PlayerId, ctx: Ctx): ApplyResult {
+  if (state.step.kind !== "matchWindow") {
+    return { ok: false, error: gameError("WRONG_PHASE", "There is no match window open.") };
+  }
+  if (!state.players.some((entry) => entry.id === actor)) {
+    return { ok: false, error: gameError("PLAYER_NOT_FOUND", "Unknown player.") };
+  }
+  if (state.matchDoneBy.includes(actor)) {
+    return {
+      ok: false,
+      error: gameError("ALREADY_USED", "You already finished matching this window."),
+    };
+  }
+
+  const events: GameEvent[] = [
+    { type: "matchDone", playerId: actor, reason: "player" },
+  ];
+  const next: GameState = {
+    ...state,
+    matchDoneBy: [...state.matchDoneBy, actor],
+  };
+
+  if (pendingInMatchWindow(next).length === 0) {
+    const closed = closeMatchWindow(next, ctx.now, "allDone");
     return { ok: true, state: closed.state, events: [...events, ...closed.events] };
   }
   return { ok: true, state: next, events };
@@ -478,7 +640,12 @@ function handleDutchCall(state: GameState, actor: PlayerId): ApplyResult {
     return { ok: false, error: gameError("NOT_ALLOWED", "A Dutch Call is already in play.") };
   }
 
-  const next: GameState = { ...state, dutchCallerId: actor, burnableBy: [] };
+  const next: GameState = {
+    ...state,
+    dutchCallerId: actor,
+    matchDoneBy: [],
+    matchAttempts: [],
+  };
   const advanced = advanceTurn(next);
   const events: GameEvent[] = [{ type: "dutchCalled", playerId: actor }, ...advanced.events];
   return { ok: true, state: advanced.state, events };
@@ -587,6 +754,41 @@ function openMatchWindow(rank: Rank, ctx: Ctx): GameState["step"] {
   };
 }
 
+/** Players the open window is still waiting on. Empty outside a window. */
+export function pendingInMatchWindow(state: GameState): PlayerId[] {
+  if (state.step.kind !== "matchWindow") return [];
+  return state.players
+    .filter((player) => !state.matchDoneBy.includes(player.id))
+    .map((player) => player.id);
+}
+
+/**
+ * Server-side "No match" for a player who cannot act: a disconnect or a
+ * forfeit. Pure; the sweeper calls it and publishes the returned events.
+ */
+export function resolveUnavailableInMatchWindow(
+  state: GameState,
+  playerId: PlayerId,
+  now: number,
+  reason: "player" | "system" = "system",
+): { state: GameState; events: GameEvent[] } | null {
+  if (state.step.kind !== "matchWindow") return null;
+  if (!state.players.some((player) => player.id === playerId)) return null;
+  if (state.matchDoneBy.includes(playerId)) return null;
+
+  const events: GameEvent[] = [{ type: "matchDone", playerId, reason }];
+  const next: GameState = {
+    ...state,
+    matchDoneBy: [...state.matchDoneBy, playerId],
+  };
+
+  if (pendingInMatchWindow(next).length === 0) {
+    const closed = closeMatchWindow(next, now, "allDone");
+    return { state: closed.state, events: [...events, ...closed.events] };
+  }
+  return { state: next, events };
+}
+
 /** Starts the first turn: every peek token is spent, the host draws first. */
 export function beginFirstTurn(state: GameState): GameState {
   const players = state.players.map((player) => ({ ...player, peekTokens: 0 }));
@@ -595,7 +797,8 @@ export function beginFirstTurn(state: GameState): GameState {
     players,
     turnIndex: 0,
     step: { kind: "turnStart" },
-    burnableBy: [],
+    matchDoneBy: [],
+    matchAttempts: [],
   };
 }
 
@@ -607,38 +810,49 @@ function openWindow(state: GameState, rank: Rank, ctx: Ctx): GameState {
   return {
     ...state,
     step: openMatchWindow(rank, ctx),
-    burnableBy: state.players.map((player) => player.id),
+    matchDoneBy: [],
+    matchAttempts: [],
     batchPeeks: [],
   };
 }
 
 /** Closes the match window and resolves the abilities it granted. */
-function closeMatchWindow(state: GameState, now: number): {
+function closeMatchWindow(
+  state: GameState,
+  now: number,
+  reason: "allDone" | "timeout",
+): {
   state: GameState;
   events: GameEvent[];
 } {
+  const closed: GameEvent = { type: "matchWindowClosed", reason };
+  const cleared: GameState = {
+    ...state,
+    matchDoneBy: [],
+    matchAttempts: [],
+  };
+
   if (state.players.some((player) => player.peekTokens > 0)) {
     return {
       state: {
-        ...state,
+        ...cleared,
         step: { kind: "awaitPeek", deadlineAt: now + ABILITY_WINDOW_MS },
-        burnableBy: [],
       },
-      events: [],
+      events: [closed],
     };
   }
   if (state.players.some((player) => player.queenTokens > 0)) {
     const resolverId = firstQueenResolver(state.players);
     return {
       state: {
-        ...state,
+        ...cleared,
         step: { kind: "awaitQueenSwap", deadlineAt: now + ABILITY_WINDOW_MS, resolverId },
-        burnableBy: [],
       },
-      events: [],
+      events: [closed],
     };
   }
-  return advanceTurn(state);
+  const advanced = advanceTurn(cleared);
+  return { state: advanced.state, events: [closed, ...advanced.events] };
 }
 
 /** Ends the peek phase: leftover tokens expire, queens resolve next. */
@@ -717,7 +931,8 @@ function advanceTurn(state: GameState): { state: GameState; events: GameEvent[] 
     ...state,
     turnIndex: nextIndex,
     step: { kind: "turnStart" },
-    burnableBy: [],
+    matchDoneBy: [],
+    matchAttempts: [],
   };
   const events: GameEvent[] = previous ? [{ type: "turnPassed", playerId: previous.id }] : [];
 
@@ -735,7 +950,8 @@ function endGame(state: GameState): ApplyResult {
     ...state,
     phase: "over",
     step: { kind: "gameOver" },
-    burnableBy: [],
+    matchDoneBy: [],
+    matchAttempts: [],
     result,
   };
   return { ok: true, state: next, events: [{ type: "gameOver", standings: result }] };

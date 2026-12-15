@@ -64,6 +64,28 @@ export function useNow(active: boolean): number {
   return useSyncExternalStore(subscribeActive, getSnapshot, getServerSnapshot);
 }
 
+/**
+ * Tracks short mobile viewports (under 720 px tall — 360×640 is the floor).
+ * The board compacts one card step there so the whole table stays on one
+ * screen; taller phones keep the full-size grids.
+ */
+export function useIsShortScreen(): boolean {
+  const [isShort, setIsShort] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      window.matchMedia("(max-height: 719px)").matches,
+  );
+
+  useEffect(() => {
+    const query = window.matchMedia("(max-height: 719px)");
+    const onChange = (event: MediaQueryListEvent) => setIsShort(event.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+
+  return isShort;
+}
+
 /** Tracks the design's desktop breakpoint (≥ 768 px). */
 export function useIsDesktop(): boolean {
   const [isDesktop, setIsDesktop] = useState(
@@ -80,4 +102,25 @@ export function useIsDesktop(): boolean {
   }, []);
 
   return isDesktop;
+}
+
+/**
+ * Tracks the wide-desktop breakpoint (≥ 1024 px). Tablet (768–1023) uses the
+ * table layout with tighter opponent fans; wide desktop has the full arc.
+ */
+export function useIsWide(): boolean {
+  const [isWide, setIsWide] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      window.matchMedia("(min-width: 1024px)").matches,
+  );
+
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 1024px)");
+    const onChange = (event: MediaQueryListEvent) => setIsWide(event.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+
+  return isWide;
 }

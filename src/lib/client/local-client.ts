@@ -36,6 +36,8 @@ import type {
  */
 
 const SWEEP_INTERVAL_MS = 250;
+/** Practice bots hold off on "No match" so the human can look first. */
+const BOT_MATCH_DECISION_MS = 2_500;
 const DEFAULT_OPPONENTS = ["Maya", "Jonas", "Priya"];
 
 interface BotMemory {
@@ -47,6 +49,8 @@ interface BotMemory {
   peeked: Set<number>;
   /** Guards against repeating a one-shot action for the same step. */
   actedStepKey: string | null;
+  /** When this bot first saw the open match window (honest think time). */
+  windowSeenAt: number | null;
 }
 
 type Listener<T> = (value: T) => void;
@@ -102,6 +106,7 @@ export class LocalGameClient implements GameClient {
       lastStepKind: null,
       peeked: new Set<number>(),
       actedStepKey: null,
+      windowSeenAt: null,
     }));
   }
 
@@ -298,6 +303,7 @@ export class LocalGameClient implements GameClient {
         isHost: true,
         connected: true,
         grid: [],
+        gridVersion: 0,
         peekTokens: 0,
         queenTokens: 0,
         disconnectedAt: null,
@@ -309,6 +315,7 @@ export class LocalGameClient implements GameClient {
         isHost: false,
         connected: true,
         grid: [],
+        gridVersion: 0,
         peekTokens: 0,
         queenTokens: 0,
         disconnectedAt: null,
@@ -361,8 +368,9 @@ export class LocalGameClient implements GameClient {
   private stepBots(): boolean {
     const state = this.state;
     if (!state || state.phase === "lobby") return false;
+    const now = this.clock();
     for (const bot of this.bots) {
-      const action = this.botAction(bot, projectView(state, bot.id, this.clock()));
+      const action = this.botAction(bot, projectView(state, bot.id, now), now);
       if (!action) continue;
       const result = applyAction(state, action, bot.id, { now: this.clock() });
       if (result.ok) {
@@ -377,12 +385,13 @@ export class LocalGameClient implements GameClient {
     return false;
   }
 
-  private botAction(bot: BotMemory, view: GameView): Action | null {
+  private botAction(bot: BotMemory, view: GameView, now: number): Action | null {
     if (view.phase !== "playing") return null;
     if (view.stepKind !== bot.lastStepKind) {
       bot.lastStepKind = view.stepKind;
       bot.peeked.clear();
       bot.actedStepKey = null;
+      bot.windowSeenAt = null;
     }
     if (!this.autoPlay) return null;
 
@@ -418,17 +427,33 @@ export class LocalGameClient implements GameClient {
         return { type: "discardDrawn" };
       }
       case "matchWindow": {
-        if (!view.canBurn || !view.matchWindow) return null;
+        if (!view.matchWindow) return null;
         // Only a card this bot has actually peeked may be burned — the
-        // projection is all the bot knows.
+        // projection is all the bot knows. After each burn a fresh view has
+        // a new gridVersion/attempt count, so repeat burns in one window work.
         const target = view.myGrid.find(
           (entry) =>
             entry.revealed !== null &&
             entry.revealed.rank === view.matchWindow?.rank,
         );
-        if (!target || bot.actedStepKey === stepKey) return null;
-        bot.actedStepKey = stepKey;
-        return { type: "burn", cardIndex: target.index };
+        const burnKey = `${stepKey}|burn|${view.myGridVersion}|${view.myMatch?.attempts ?? 0}`;
+        if (target && view.canBurn && bot.actedStepKey !== burnKey) {
+          bot.actedStepKey = burnKey;
+          return {
+            type: "burn",
+            cardIndex: target.index,
+            gridVersion: view.myGridVersion,
+          };
+        }
+        if (!view.canFinishMatching) return null;
+        const doneKey = `${stepKey}|done`;
+        if (bot.actedStepKey === doneKey) return null;
+        // Hold "No match" for a moment so the window never closes before
+        // the human has had a chance to look at their cards.
+        if (bot.windowSeenAt === null) bot.windowSeenAt = now;
+        if (now - bot.windowSeenAt < BOT_MATCH_DECISION_MS) return null;
+        bot.actedStepKey = doneKey;
+        return { type: "finishMatching" };
       }
       case "awaitQueenSwap": {
         if (view.queenResolverId !== view.youId || bot.actedStepKey === stepKey) return null;
@@ -445,6 +470,7 @@ export class LocalGameClient implements GameClient {
       bot.lastStepKind = null;
       bot.peeked.clear();
       bot.actedStepKey = null;
+      bot.windowSeenAt = null;
     }
   }
 

@@ -73,10 +73,12 @@ describe("the action schema", () => {
       { type: "startGame" },
       { type: "peek", cardIndex: 0 },
       { type: "selectCard", cardIndex: 3 },
+      { type: "clearSelection" },
       { type: "draw" },
       { type: "discardDrawn" },
-      { type: "swapDrawn", cardIndex: 2 },
-      { type: "burn", cardIndex: 1 },
+      { type: "swapDrawn", cardIndex: 2, gridVersion: 0 },
+      { type: "burn", cardIndex: 1, gridVersion: 4 },
+      { type: "finishMatching" },
       { type: "dutchCall" },
       { type: "queenSwap", a: { playerId: "p_1", cardIndex: 0 }, b: { playerId: "p_2", cardIndex: 1 } },
       { type: "declineQueen" },
@@ -109,10 +111,29 @@ describe("the action schema", () => {
   it("rejects out-of-range indices", () => {
     expect(ActionSchema.safeParse({ type: "peek", cardIndex: -1 }).success).toBe(false);
     expect(ActionSchema.safeParse({ type: "peek", cardIndex: 1.5 }).success).toBe(false);
-    expect(ActionSchema.safeParse({ type: "peek", cardIndex: 99 }).success).toBe(false);
+    expect(ActionSchema.safeParse({ type: "peek", cardIndex: 99 }).success).toBe(true);
+    expect(ActionSchema.safeParse({ type: "peek", cardIndex: 156 }).success).toBe(false);
   });
 
-  it("rejects unknown action types", () => {
+  it("rejects unknown action types and the retired skipMatch", () => {
     expect(ActionSchema.safeParse({ type: "reveal", cardIndex: 0 }).success).toBe(false);
+    expect(ActionSchema.safeParse({ type: "skipMatch" }).success).toBe(false);
+  });
+
+  it("accepts grid indices above 20 up to the penalty bound", () => {
+    const max = 52 * 3 - 1;
+    expect(
+      ActionSchema.safeParse({ type: "burn", cardIndex: max, gridVersion: 12 }).success,
+    ).toBe(true);
+    expect(
+      ActionSchema.safeParse({
+        type: "queenSwap",
+        a: { playerId: "p_1", cardIndex: max },
+        b: { playerId: "p_2", cardIndex: 0 },
+      }).success,
+    ).toBe(true);
+    expect(
+      ActionSchema.safeParse({ type: "swapDrawn", cardIndex: max + 1, gridVersion: 0 }).success,
+    ).toBe(false);
   });
 });

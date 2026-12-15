@@ -272,7 +272,8 @@ function finish(rooms: RoomManager, code: string): GameState {
     ...room.state,
     phase: "over",
     step: { kind: "gameOver" },
-    burnableBy: [],
+    matchDoneBy: [],
+    matchAttempts: [],
     result: standings(room.state),
   };
   room.state = over;

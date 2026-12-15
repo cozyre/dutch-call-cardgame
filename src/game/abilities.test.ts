@@ -16,6 +16,7 @@ function players(overrides: Partial<Record<string, Partial<PlayerState>>> = {}):
     isHost: index === 0,
     connected: true,
     grid: [],
+    gridVersion: 0,
     peekTokens: 0,
     queenTokens: 0,
     disconnectedAt: null,
@@ -106,6 +107,9 @@ describe("swapping grid cards", () => {
     expect(swapped[0].grid.map((entry) => entry.id)).toEqual(["d0-S-2", "d0-D-4"]);
     expect(swapped[1].grid.map((entry) => entry.id)).toEqual(["d0-H-3"]);
     expect(swapped[2].grid).toHaveLength(0);
+    expect(swapped[0].gridVersion).toBe(1);
+    expect(swapped[1].gridVersion).toBe(1);
+    expect(swapped[2].gridVersion).toBe(0);
   });
 
   it("exchanges two cards of the same grid without losing either", () => {
@@ -120,6 +124,8 @@ describe("swapping grid cards", () => {
     );
     expect(swapped[0].grid.map((entry) => entry.id)).toEqual(["d0-D-4", "d0-H-3", "d0-S-2"]);
     expect(swapped[1].grid.map((entry) => entry.id)).toEqual(["d0-C-5"]);
+    expect(swapped[0].gridVersion).toBe(1);
+    expect(swapped[1].gridVersion).toBe(0);
   });
 
   it("does not mutate the roster it was given", () => {

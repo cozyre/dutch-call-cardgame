@@ -3,13 +3,16 @@
 import { Avatar } from "@/components/ui/Avatar";
 import { CardBack } from "@/components/card/CardBack";
 import { cn } from "@/lib/format";
-import { seatStatus } from "./game-ui";
+import { peekBadgeFor, peekSlotsFor, seatStatus } from "./game-ui";
+import { useIsWide } from "./use-now";
 import type { GameView, Target } from "@/game/types";
 
 interface OpponentRailProps {
   view: GameView;
   now: number;
   desktop: boolean;
+  /** Short viewport: tighter seats so the table stays one screen. */
+  compact: boolean;
   /**
    * When the viewer is resolving a queen swap, opponent cards become
    * pickable — on mobile the rail expands to show the grids (the design's
@@ -21,49 +24,64 @@ interface OpponentRailProps {
 }
 
 /**
- * The opponents: compact Seat pills on mobile (horizontally scrollable), a
- * row of panels with face-down S grids on desktop. Opponent cards are always
- * backs — the projection never carries their values.
+ * The opponents around the top of the table. Desktop spreads every seat in
+ * one row with compact overlapping S-card backs (no sidebar); mobile keeps
+ * the one-row seat strip. During a queen swap, opponent grids expand into
+ * full ≥44 px tap targets.
  */
 export function OpponentRail({
   view,
   now,
   desktop,
+  compact,
   pickingQueenTargets,
   queenPicks,
   onPickOpponent,
 }: OpponentRailProps) {
   const opponents = view.players.filter((player) => player.id !== view.youId);
+  const wide = useIsWide();
 
   if (desktop) {
     return (
       <section
         aria-label="Opponents"
-        className="grid grid-cols-2 gap-6 lg:grid-cols-3"
+        className="flex w-full items-start justify-between gap-2 lg:gap-3 xl:gap-4"
       >
         {opponents.map((player) => {
-          const disconnected = !player.connected && player.disconnectedAt !== null;
+          const disconnected =
+            !player.connected && player.disconnectedAt !== null;
           return (
             <div
               key={player.id}
+              data-seat-player={player.id}
               className={cn(
-                "rounded-panel bg-raised p-5",
-                disconnected && "opacity-50",
+                "min-w-0 flex-1 rounded-panel bg-raised p-2.5 xl:p-3",
+                player.id === view.turnPlayerId && "ring-2 ring-oranje",
+                disconnected && "opacity-60",
               )}
             >
               <SeatPill view={view} player={player} now={now} />
-              <OpponentGrid
-                cardCount={player.cardCount}
-                picking={pickingQueenTargets}
-                picked={queenPicks.some(
-                  (pick) => pick.playerId === player.id,
+              <div className="mt-2">
+                {pickingQueenTargets ? (
+                  <OpponentPickGrid
+                    playerId={player.id}
+                    cardCount={player.cardCount}
+                    pickedIndices={queenPicks
+                      .filter((pick) => pick.playerId === player.id)
+                      .map((pick) => pick.cardIndex)}
+                    peekIndices={peekSlotsFor(view, player.id)}
+                    disabled={disconnected}
+                    onPick={(index) => onPickOpponent(player.id, index)}
+                  />
+                ) : (
+                  <OpponentFan
+                    playerId={player.id}
+                    cardCount={player.cardCount}
+                    peekIndices={peekSlotsFor(view, player.id)}
+                    perRow={wide ? 7 : 5}
+                  />
                 )}
-                pickedIndices={queenPicks
-                  .filter((pick) => pick.playerId === player.id)
-                  .map((pick) => pick.cardIndex)}
-                onPick={(index) => onPickOpponent(player.id, index)}
-                disabled={disconnected}
-              />
+              </div>
             </div>
           );
         })}
@@ -72,47 +90,103 @@ export function OpponentRail({
   }
 
   return (
-    <section
-      aria-label="Opponents"
-      className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1"
-    >
-      {opponents.map((player) => {
-        const disconnected = !player.connected && player.disconnectedAt !== null;
-        return (
-          <div
-            key={player.id}
-            className={cn(
-              "flex min-w-max items-center rounded-pill bg-raised py-2 pl-2 pr-4",
-              player.id === view.turnPlayerId && "ring-2 ring-oranje",
-              disconnected && "opacity-50",
-            )}
-          >
-            <SeatPill view={view} player={player} now={now} />
-          </div>
-        );
-      })}
-      {pickingQueenTargets
-        ? opponents.map((player) => (
+    <section aria-label="Opponents" className="flex flex-col gap-1.5">
+      <div
+        className="grid gap-1.5"
+        style={{
+          gridTemplateColumns: `repeat(${Math.max(1, opponents.length)}, minmax(0, 1fr))`,
+        }}
+      >
+        {opponents.map((player) => {
+          const disconnected =
+            !player.connected && player.disconnectedAt !== null;
+          const peeking = peekBadgeFor(view, player.id);
+          return (
             <div
-              key={`grid-${player.id}`}
-              className="min-w-max rounded-panel bg-raised p-4"
+              key={player.id}
+              data-seat-player={player.id}
+              className={cn(
+                "flex min-w-0 flex-col items-center rounded-panel bg-raised px-1 text-center",
+                compact ? "py-1" : "py-1.5",
+                player.id === view.turnPlayerId && "ring-2 ring-oranje",
+                disconnected && "opacity-50",
+              )}
             >
-              <p className="mb-2 text-caption text-glaze">
-                {player.name} · pick a card
-              </p>
-              <OpponentGrid
-                cardCount={player.cardCount}
-                picking
-                picked={queenPicks.some((pick) => pick.playerId === player.id)}
-                pickedIndices={queenPicks
-                  .filter((pick) => pick.playerId === player.id)
-                  .map((pick) => pick.cardIndex)}
-                onPick={(index) => onPickOpponent(player.id, index)}
+              <Avatar
+                name={player.name}
+                size={compact ? 28 : 36}
+                offline={!player.connected}
               />
+              <p className="mt-1 w-full truncate text-caption font-medium text-tile">
+                {player.name}
+              </p>
+              {peeking ? (
+                <p className="flex w-full items-center justify-center gap-1 text-[10px] leading-4 text-glaze">
+                  <EyeIcon />
+                  <span className="truncate">{peeking}</span>
+                </p>
+              ) : (
+                <p
+                  className={cn(
+                    "w-full truncate text-[10px] leading-4",
+                    player.id === view.turnPlayerId ? "text-oranje" : "text-glaze",
+                  )}
+                >
+                  {seatStatus(view, player, now)}
+                </p>
+              )}
             </div>
-          ))
-        : null}
+          );
+        })}
+      </div>
+
+      {pickingQueenTargets ? (
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {opponents.map((player) => {
+            const disconnected =
+              !player.connected && player.disconnectedAt !== null;
+            return (
+              <div
+                key={`grid-${player.id}`}
+                className="min-w-max rounded-panel bg-raised p-3"
+              >
+                <p className="mb-2 text-caption text-glaze">
+                  {player.name} · pick a card
+                </p>
+                <OpponentPickGrid
+                  playerId={player.id}
+                  cardCount={player.cardCount}
+                  pickedIndices={queenPicks
+                    .filter((pick) => pick.playerId === player.id)
+                    .map((pick) => pick.cardIndex)}
+                  peekIndices={peekSlotsFor(view, player.id)}
+                  disabled={disconnected}
+                  onPick={(index) => onPickOpponent(player.id, index)}
+                />
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
     </section>
+  );
+}
+
+function EyeIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      className="h-3 w-3 shrink-0"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z" />
+      <circle cx="12" cy="12" r="2.5" />
+    </svg>
   );
 }
 
@@ -125,91 +199,144 @@ function SeatPill({
   player: GameView["players"][number];
   now: number;
 }) {
+  const peeking = peekBadgeFor(view, player.id);
   return (
-    <div className="flex min-w-0 items-center gap-3">
-      <div className="relative shrink-0">
-        <Avatar name={player.name} size={36} offline={!player.connected} />
-        {player.id === view.turnPlayerId ? (
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute -inset-1 rounded-full ring-2 ring-oranje"
-          />
-        ) : null}
-      </div>
+    <div className="flex min-w-0 items-center gap-2">
+      <Avatar name={player.name} size={36} offline={!player.connected} />
       <div className="min-w-0">
         <p className="truncate text-label font-medium text-tile">{player.name}</p>
-        <p
-          className={cn(
-            "truncate text-caption",
-            player.id === view.turnPlayerId ? "text-oranje" : "text-glaze",
-          )}
-        >
-          {seatStatus(view, player, now)}
-        </p>
+        {peeking ? (
+          <p className="flex items-center gap-1 truncate text-caption text-glaze">
+            <EyeIcon />
+            <span className="truncate">{peeking}</span>
+          </p>
+        ) : (
+          <p
+            className={cn(
+              "truncate text-caption",
+              player.id === view.turnPlayerId ? "text-oranje" : "text-glaze",
+            )}
+          >
+            {seatStatus(view, player, now)}
+          </p>
+        )}
       </div>
     </div>
   );
 }
 
-function OpponentGrid({
+/**
+ * A compact fan of face-down S-card backs, grouped into fixed rows with an
+ * overlap so even 20+ penalty cards stay in a shallow table-top footprint.
+ */
+function OpponentFan({
+  playerId,
   cardCount,
-  picking,
-  picked,
-  pickedIndices,
-  onPick,
-  disabled = false,
+  peekIndices,
+  perRow,
 }: {
+  playerId: string;
   cardCount: number;
-  picking: boolean;
-  picked: boolean;
-  pickedIndices: number[];
-  onPick: (index: number) => void;
-  disabled?: boolean;
+  peekIndices: Set<number>;
+  perRow: number;
 }) {
-  const columns = cardCount <= 0 ? 1 : Math.min(4, Math.max(1, Math.ceil(cardCount / Math.ceil(cardCount / 3))));
-  const rows = Math.max(1, Math.ceil(cardCount / columns));
+  if (cardCount <= 0) {
+    return <p className="text-caption text-glaze">no cards left</p>;
+  }
+  const rows: { start: number; count: number }[] = [];
+  for (let start = 0; start < cardCount; start += perRow) {
+    rows.push({ start, count: Math.min(perRow, cardCount - start) });
+  }
+  const overlapped = perRow >= 7 ? -26 : -22;
 
   return (
     <div
-      className="mt-4 grid gap-2"
-      style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 44px))` }}
-      aria-label={picking ? `${cardCount} face-down cards, pick one` : `${cardCount} face-down cards`}
+      role="img"
+      aria-label={`${cardCount} face-down ${cardCount === 1 ? "card" : "cards"}`}
+      className="flex flex-col gap-1"
+    >
+      {rows.map((row) => (
+        <div key={row.start} className="flex">
+          {Array.from({ length: row.count }, (_, offset) => {
+            const index = row.start + offset;
+            const peeked = peekIndices.has(index);
+            return (
+              <div
+                key={index}
+                aria-hidden="true"
+                data-card-player={playerId}
+                data-card-index={index}
+                style={{ marginLeft: offset === 0 ? 0 : overlapped }}
+                className={cn(
+                  "relative shrink-0 rounded-card",
+                  peeked && "z-10 animate-peek-pulse ring-2 ring-glaze",
+                )}
+              >
+                <CardBack size="S" />
+              </div>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Full ≥44×44 tap targets for picking any opponent card during a queen
+ * swap. Every card stays selectable until two are picked; clicking a picked
+ * card unpicks it (parent validation handles the same-slot rule).
+ */
+function OpponentPickGrid({
+  playerId,
+  cardCount,
+  pickedIndices,
+  peekIndices,
+  disabled,
+  onPick,
+}: {
+  playerId: string;
+  cardCount: number;
+  pickedIndices: number[];
+  peekIndices: Set<number>;
+  disabled: boolean;
+  onPick: (index: number) => void;
+}) {
+  if (cardCount <= 0) {
+    return <p className="text-caption text-glaze">no cards left</p>;
+  }
+  const columns = Math.min(4, cardCount);
+  return (
+    <div
+      className="grid max-h-[min(220px,30dvh)] gap-1 overflow-y-auto pr-1"
+      style={{ gridTemplateColumns: `repeat(${columns}, 44px)` }}
+      aria-label={`${cardCount} face-down cards, pick one for the swap`}
     >
       {Array.from({ length: cardCount }, (_, index) => {
         const isPicked = pickedIndices.includes(index);
-        const selectable = picking && !disabled && (!picked || isPicked);
-        if (!selectable) {
-          return (
-            <div
-              key={index}
-              className={cn("rounded-card", isPicked && "ring-2 ring-oranje")}
-            >
-              <CardBack size="S" />
-            </div>
-          );
-        }
+        const isPeeked = peekIndices.has(index);
         return (
           <button
             key={index}
             type="button"
+            data-card-player={playerId}
+            data-card-index={index}
             onClick={() => onPick(index)}
-            aria-label={`Pick face-down card ${index + 1} for the swap`}
+            disabled={disabled}
+            aria-pressed={isPicked}
+            aria-label={`${isPicked ? "Unpick" : "Pick"} face-down card ${index + 1} for the swap`}
             className={cn(
-              "rounded-card outline-none transition-[box-shadow] focus-visible:ring-2 focus-visible:ring-oranje",
-              isPicked ? "ring-2 ring-oranje" : "hover:brightness-110",
+              "h-[62px] w-11 shrink-0 rounded-card outline-none transition-[box-shadow,filter] focus-visible:ring-2 focus-visible:ring-oranje focus-visible:ring-offset-2 focus-visible:ring-offset-raised disabled:opacity-40",
+              isPicked
+                ? "ring-2 ring-oranje ring-offset-2 ring-offset-raised"
+                : "hover:brightness-110",
+              isPeeked && "animate-peek-pulse ring-2 ring-glaze",
             )}
           >
             <CardBack size="S" />
           </button>
         );
       })}
-      {/* keep the grid shape stable when cards run out */}
-      {cardCount === 0 ? (
-        <span className="text-caption text-glaze">no cards left</span>
-      ) : null}
-      <span className="sr-only">
-        {rows} row{rows === 1 ? "" : "s"} of {columns}
-      </span>
     </div>
   );
 }

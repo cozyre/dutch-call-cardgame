@@ -60,12 +60,28 @@ export function gridColumns(cardCount: number, maxColumns = 5): number {
 
 /**
  * The player's own grid on mobile (AGENTS): ≤ 6 cards use L in 3 columns
- * (design 4:61 shows 2 rows × 3); 7+ cards step down to M in 4–5 columns
- * (design 4:187 shows 7 cards as 4 + 3).
+ * (design 4:61 shows 2 rows × 3); 7–12 use M in 4 columns (design 4:187
+ * shows 7 cards as 4 + 3); 13+ step down to S in 5 columns so a 20-card
+ * grid still fits a 360 px screen. Short phones shift one step smaller —
+ * see `compactMobileOwnGridSpec`.
  */
 export function mobileOwnGridSpec(cardCount: number): GridSpec {
   if (cardCount <= 6) return { size: "L", columns: 3 };
-  return { size: "M", columns: clamp(gridColumns(cardCount), 4, 5) };
+  // 7–12 cards keep M in 4 columns; from 13 the grid steps down to S so a
+  // full 20-card grid still fits a 360 px screen without page scroll.
+  if (cardCount <= 12) return { size: "M", columns: 4 };
+  return { size: "S", columns: 5 };
+}
+
+/**
+ * The player's own grid on a short phone (360×640). One card step down from
+ * `mobileOwnGridSpec` so the grid, the center piles and the action bar all
+ * fit one screen without scrolling — cards wrap before they shrink, and the
+ * column count still gives the grid its shape.
+ */
+export function compactMobileOwnGridSpec(cardCount: number): GridSpec {
+  if (cardCount <= 6) return { size: "M", columns: 3 };
+  return { size: "S", columns: 5 };
 }
 
 /**
@@ -153,6 +169,14 @@ export const PEEK_DISPLAY_MS = 3_000;
 export function isRevealDisplayed(revealedUntil: number, now: number): boolean {
   const remaining = revealedUntil - now;
   return remaining > REVEAL_MS - PEEK_DISPLAY_MS;
+}
+
+/**
+ * The instant a live reveal's face re-hides. The server window starts at
+ * `until - REVEAL_MS`; the client shows the face for `PEEK_DISPLAY_MS` of it.
+ */
+export function revealFaceHidesAt(revealedUntil: number): number {
+  return revealedUntil - REVEAL_MS + PEEK_DISPLAY_MS;
 }
 
 /* ------------------------------------------------------------------ */
@@ -261,23 +285,42 @@ export function describeGameEvent(
     case "cardDrawn":
       return `${nameOf(event.playerId)} drew a card`;
     case "cardDiscarded":
+      if (event.rank === "J") {
+        return `${nameOf(event.playerId)} discarded a Jack — everyone can peek when the window closes`;
+      }
       return `${nameOf(event.playerId)} discarded ${rankArticle(event.rank)}`;
     case "burned":
       // A correct burn names the rank (the card is face-up on the discard
       // pile, so it is public). A wrong burn must stay unnamed — the card
       // went back face down and nobody may learn its value.
       if (event.correct && event.rank !== null) {
+        if (event.rank === "J") {
+          return `${nameOf(event.playerId)} matched a Jack — everyone can peek when the window closes`;
+        }
         return `${nameOf(event.playerId)} matched ${rankArticle(event.rank)} and discarded it`;
       }
-      return `${nameOf(event.playerId)} burned the wrong card`;
+      return event.penalty
+        ? `${nameOf(event.playerId)} burned the wrong card`
+        : `${nameOf(event.playerId)} burned the wrong card — the center pile is empty`;
     case "penaltyAdded":
-      return `${nameOf(event.playerId)} drew a penalty card`;
+      // Covered by the wrong-burn copy; a second toast would be noise.
+      return null;
     case "abilityGranted":
-      return event.kind === "jack"
-        ? `${nameOf(event.playerId)} may peek at a card`
-        : `${nameOf(event.playerId)} gained a queen swap`;
+      // A Jack emits one event per player; the discard/burn copy above
+      // announces it once, so only the queen needs its own toast.
+      return event.kind === "queen"
+        ? `${nameOf(event.playerId)} gained a queen swap`
+        : null;
     case "peeked":
-      return `${nameOf(event.playerId)} peeked at a card`;
+      // Peek metadata drives the slot glow/badge; toasting every peek would
+      // flood the table (setup emits one event per player).
+      return null;
+    case "matchDone":
+      return event.reason === "system"
+        ? `${nameOf(event.playerId)} is out for this match window`
+        : `${nameOf(event.playerId)} finished matching`;
+    case "matchWindowClosed":
+      return null;
     case "queenSwapped":
       return `${nameOf(event.a.playerId)} swapped two cards`;
     case "dutchCalled":
@@ -301,13 +344,242 @@ export function matchBannerBody(
   discardedRank: Rank,
 ): string {
   const mine = isMyTurn(view);
-  if (mine) {
-    return `You discarded ${rankArticle(discardedRank)}. Tap a card of the same rank to burn it, or wait for the timer.`;
+  const pending = view.matchWindow?.pending.length ?? 0;
+  const waiting =
+    pending > 0
+      ? `${pending} ${pending === 1 ? "player is" : "players are"} still deciding.`
+      : "";
+  const match = view.myMatch;
+  const withWaiting = (sentence: string): string =>
+    waiting ? `${sentence} ${waiting}` : sentence;
+
+  if (match) {
+    if (match.done) {
+      return withWaiting("No match for you.");
+    }
+    if (match.last === "wrong") {
+      return withWaiting(
+        "Wrong guess — tap another card to try again, or choose No match.",
+      );
+    }
+    if (match.last === "correct") {
+      return withWaiting(
+        `You matched ${rankArticle(discardedRank)}. Tap another matching card to burn it, or choose No match.`,
+      );
+    }
   }
-  return `${discardedBy} discarded ${rankArticle(discardedRank)}. Everyone can tap a card they think is ${rankArticle(discardedRank)} until the timer ends.`;
+
+  if (mine) {
+    return `You discarded ${rankArticle(discardedRank)}. Tap a matching card to burn it, or choose No match.`;
+  }
+  return `${discardedBy} discarded ${rankArticle(discardedRank)}. Burn a matching card, or choose No match.`;
+}
+
+/**
+ * "2/4 done" (plus the pending names when `detailed` is true, as on desktop) —
+ * the match window's progress.
+ */
+export function matchProgress(view: GameView, detailed = false): string | null {
+  const window = view.matchWindow;
+  if (!window) return null;
+  const done = window.done.length;
+  const base = `${done}/${window.total} done`;
+  if (!detailed) return base;
+  const names = window.pending
+    .map((id) => view.players.find((player) => player.id === id)?.name)
+    .filter((name): name is string => Boolean(name));
+  return names.length > 0 ? `${base} · waiting for ${names.join(", ")}` : base;
+}
+
+/** Slots on `playerId`'s grid that someone is peeking right now. */
+export function peekSlotsFor(view: GameView, playerId: string): Set<number> {
+  const slots = new Set<number>();
+  for (const peek of view.activePeeks) {
+    if (peek.targetPlayerId === playerId) slots.add(peek.cardIndex);
+  }
+  return slots;
+}
+
+/** The short badge for a seat that is peeking: "peeking card 3". */
+export function peekBadgeFor(view: GameView, playerId: string): string | null {
+  const peek = view.activePeeks.find((entry) => entry.playerId === playerId);
+  return peek ? `peeking card ${peek.cardIndex + 1}` : null;
 }
 
 /** Feedback line for the viewer's own wrong burn — never names the card. */
 export function wrongBurnCopy(): string {
-  return "Wrong guess — penalty card added";
+  return "Wrong guess — tap another card to try again";
+}
+
+/** Short description of the drawn card shown in the overlay. */
+export function drawnCardSummary(
+  rank: Rank,
+  suit: Suit,
+  value: number,
+): string {
+  return `${cardName(rank, suit)} · ${value} point${value === 1 ? "" : "s"}`;
+}
+
+/**
+ * The match banner's feedback derives from the view's private attempt counts
+ * (never local event flags), so it always describes the latest attempt and
+ * clears when the next one lands.
+ */
+export function matchFeedbackFor(view: GameView): "none" | "wrong" | "correct" {
+  const match = view.myMatch;
+  if (!match || match.done) return "none";
+  if (match.last === "wrong") return "wrong";
+  if (match.last === "correct") return "correct";
+  return "none";
+}
+
+/** The hint beside "Your cards" for the viewer's current interaction state. */
+export function ownCardsHint(
+  view: GameView,
+  mine: boolean,
+  queenResolver: boolean,
+): string | null {
+  switch (view.stepKind) {
+    case "setupPeek":
+      return "Tap a card to peek at it";
+    case "awaitChoice":
+      return mine
+        ? view.selectedIndex !== null
+          ? "Card selected — swap with it or discard the drawn card"
+          : "Tap a card to swap with the drawn card"
+        : null;
+    case "matchWindow": {
+      if (view.myMatch?.done) return "No match — waiting for the others";
+      if (!view.canBurn) return null;
+      if (view.myMatch?.last === "wrong") {
+        return "Wrong guess — tap another card to try again";
+      }
+      if (view.myMatch?.last === "correct") {
+        return "Matched! Tap another matching card or choose No match";
+      }
+      return `Tap a card you think matches the ${view.matchWindow?.rank ?? ""}`;
+    }
+    case "awaitPeek":
+      return view.myPeekTokens > 0 ? "Tap a card to peek at it" : null;
+    case "awaitQueenSwap":
+      return queenResolver ? "Pick any two cards" : null;
+    default:
+      return null;
+  }
+}
+
+/** Copy for the compact queen-swap bar. */
+export function queenSwapCopy(view: GameView, picks: Target[]): string | null {
+  if (view.stepKind !== "awaitQueenSwap") return null;
+  if (view.queenResolverId === view.youId) {
+    if (picks.length === 0) {
+      return "Pick any two cards — your grid or anyone else's — to swap them.";
+    }
+    if (picks.length === 1) return "Pick the second card.";
+    return "Both cards picked. Swap them, or skip.";
+  }
+  const resolver = view.players.find((player) => player.id === view.queenResolverId);
+  return resolver ? `Waiting for ${resolver.name} to swap two cards…` : null;
+}
+
+/**
+ * What to do / what is happening in the compact status strip. The match
+ * window has its own banner (`matchBannerBody`), so this returns null there.
+ */
+export function statusCopy(view: GameView, queenPicks: Target[]): string | null {
+  const mine = isMyTurn(view);
+  const turnPlayer = view.players.find((player) => player.id === view.turnPlayerId);
+
+  switch (view.stepKind) {
+    case "setupPeek":
+      return mine || view.myPeekTokens > 0
+        ? "Tap one of your cards to peek at it."
+        : "Everyone is peeking at one card.";
+    case "turnStart":
+      if (mine) {
+        return view.canDutchCall
+          ? "Tap the draw pile, or call Dutch to end the round."
+          : "Tap the draw pile.";
+      }
+      return turnPlayer ? `Waiting for ${turnPlayer.name}…` : "Waiting for a player…";
+    case "awaitChoice": {
+      if (!mine) {
+        return turnPlayer ? `${turnPlayer.name} is choosing…` : null;
+      }
+      if (!view.drawnCard) return null;
+      const name = cardName(view.drawnCard.rank, view.drawnCard.suit);
+      return view.selectedIndex === null
+        ? `You drew the ${name}. Tap a card to swap, or discard it.`
+        : "Card selected. Swap with it, tap it again to clear, or discard the drawn card.";
+    }
+    case "matchWindow":
+      return null;
+    case "awaitPeek":
+      return view.myPeekTokens > 0
+        ? `Peek at ${view.myPeekTokens === 1 ? "one of your cards" : `${view.myPeekTokens} of your cards`}.`
+        : "Peek window — waiting for the others.";
+    case "awaitQueenSwap":
+      return queenSwapCopy(view, queenPicks);
+    default:
+      return null;
+  }
+}
+
+/**
+ * The large peek announcement: shown when the viewer enters the setup peek
+ * or a peek phase they have tokens for. The overlay itself is non-modal and
+ * auto-dismisses; this helper only decides when it is relevant.
+ */
+export function peekAnnouncementFor(
+  view: GameView,
+): { title: string; detail: string } | null {
+  if (view.phase !== "playing") return null;
+  if (view.stepKind === "setupPeek") {
+    return { title: "Everyone can peek!", detail: "Tap one of your cards." };
+  }
+  if (view.stepKind === "awaitPeek" && view.myPeekTokens > 0) {
+    return { title: "Everyone can peek!", detail: "Tap one of your cards." };
+  }
+  return null;
+}
+
+/** A transient toast row; `count` collapses duplicates within the dedupe window. */
+export interface ToastItem {
+  id: number;
+  message: string;
+  tone: "neutral" | "success" | "danger";
+  count: number;
+  /** Wall-clock arrival time, only used by `mergeToast`. */
+  at: number;
+}
+
+/**
+ * Add a toast to a short stack. Repeated identical messages within
+ * `windowMs` collapse into the previous row (incrementing its count and
+ * resetting its id so the auto-dismiss timer restarts); at most `max` rows
+ * stay visible.
+ */
+export function mergeToast(
+  items: ToastItem[],
+  next: ToastItem,
+  options: { windowMs?: number; max?: number } = {},
+): ToastItem[] {
+  const windowMs = options.windowMs ?? 1_000;
+  const max = options.max ?? 2;
+  const last = items[items.length - 1];
+  if (
+    last &&
+    last.message === next.message &&
+    last.tone === next.tone &&
+    next.at - last.at <= windowMs
+  ) {
+    return [...items.slice(0, -1), { ...next, count: last.count + 1 }];
+  }
+  return [...items, next].slice(-Math.max(1, max));
+}
+
+/** Whether a game event is good news for the success tone. */
+export function eventTone(event: GameEvent): ToastItem["tone"] {
+  if (event.type === "burned" && event.correct) return "success";
+  return "neutral";
 }

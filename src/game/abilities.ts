@@ -86,7 +86,7 @@ export function swapGridCards(players: PlayerState[], a: Target, b: Target): Pla
       const grid = player.grid.slice();
       grid[a.cardIndex] = cardB;
       grid[b.cardIndex] = cardA;
-      return { ...player, grid };
+      return { ...player, grid, gridVersion: player.gridVersion + 1 };
     });
   }
 
@@ -94,12 +94,12 @@ export function swapGridCards(players: PlayerState[], a: Target, b: Target): Pla
     if (player.id === a.playerId) {
       const grid = player.grid.slice();
       grid[a.cardIndex] = cardB;
-      return { ...player, grid };
+      return { ...player, grid, gridVersion: player.gridVersion + 1 };
     }
     if (player.id === b.playerId) {
       const grid = player.grid.slice();
       grid[b.cardIndex] = cardA;
-      return { ...player, grid };
+      return { ...player, grid, gridVersion: player.gridVersion + 1 };
     }
     return player;
   });

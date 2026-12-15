@@ -1,8 +1,12 @@
-# Dutch Call — Implementation Plan
+# Dutch Call — Implementation Plan (v1)
 
 Companion to `Dutch_Call_PRD.md` (product/rules source of truth) and `AGENTS.md` (repo conventions).
 
-**Purpose:** this file is the handoff for building the game. It contains the build order, the exact module boundaries, the type contracts every layer codes against, and the resolved rule ambiguities. An agent should be able to start at Phase 0 and work straight through without re-deriving any design decisions.
+**Version:** **v1** — baseline shipped 2026-12-15 (Phases 0–7 complete; see `handover_task.md` for the verified baseline and change log).
+
+**Purpose:** this file is the v1 build plan and architecture contract for the game. It contains the build order, the exact module boundaries, the type contracts every layer codes against, and the resolved rule ambiguities. An agent should be able to start at Phase 0 and work straight through without re-deriving any design decisions.
+
+**Changing v1:** treat this file as the frozen v1 contract. Every change after v1 goes into `handover_task.md` (Change Log & Notes) under a dated entry. Update this plan itself only when a change alters the architecture, a §4 contract, or a §12 rule assumption — and bump the version line above when doing so.
 
 **Rule precedence:** `Dutch_Call_PRD.md` defines the product. `IMPLEMENTATION_PLAN.md` defines how it is built and how the PRD's gaps are resolved. If they conflict on a *rule*, the PRD wins and this file must be corrected. If they conflict on *architecture*, this file wins.
 
@@ -31,12 +35,15 @@ Phase 3  Menus / lobby
 Phase 4  Game board
 Phase 5  Results
 Phase 6  Polish
+Phase 7  Card-tap rules patch + table-centric board
 ```
 
 - **Engine first.** The engine defines the state shape; every later layer is a renderer of it. It is also the only layer with genuine rule ambiguity. Building the frontend against a guessed state shape is the classic rework trap.
 - **Server before menus.** Menus are ~10% of the work and 100% predictable — but they sit on the critical path for *testing* multiplayer, so they land right after the transport layer.
 - **Board last of the big items.** Largest surface area; built against a frozen, test-proven state contract.
 - **Parallel exception:** `src/components/card/` (SVG art) depends on nothing. Build it alongside Phase 1.
+
+**v1 scope:** Phases 0–7 above. Everything after v1 is tracked in `handover_task.md` as dated change-log entries rather than new phases here.
 
 Rough sizing for one developer: ~12–16 working days total. Phase 1 ≈ 30%.
 
@@ -76,7 +83,7 @@ src/
     components/…           board pieces
   components/
     card/                  SVG card face + back
-    game/                  grid, pile, turn bar, overlays
+    game/                  table-centric board, cards, toasts, drawers, cards in flight
 
   lib/
     client/                GameClient interface
@@ -133,6 +140,7 @@ export interface PlayerState {
   isHost: boolean;
   connected: boolean;
   grid: Card[];              // TRUTH. Never leaves the server unprojected.
+  gridVersion: number;       // monotonic optimistic-concurrency token (plan A23)
   peekTokens: number;        // unused "reveal one of my own cards" grants
   queenTokens: number;       // unused "cross-grid swap" grants
   disconnectedAt: number | null;
@@ -157,13 +165,21 @@ export interface GameState {
   drawPile: Card[];           // center pile; index 0 = top
   discardPile: Card[];        // last element = top
   dutchCallerId: PlayerId | null;
-  burnableBy: PlayerId[];     // players still allowed to burn in the open window
+  matchDoneBy: PlayerId[];    // players who irreversibly finished matching (No match)
+  matchAttempts: MatchAttempt[]; // every burn attempt this window, in arrival order
   reveals: Reveal[];          // time-limited card reveals (see §4.4)
   batchPeeks: BatchPeek[];    // cards peeked in the current ability batch
   rngSeed: number;
   rngState: number;
   startedAt: number;
   result: Standing[] | null;
+}
+
+export interface MatchAttempt {
+  playerId: PlayerId;
+  cardIndex: number;
+  correct: boolean;
+  penalty: boolean;          // true only when a penalty card was actually drawn
 }
 
 export interface BatchPeek {
@@ -176,6 +192,7 @@ export interface Reveal {
   cardIndex: number;
   cardId: CardId;             // the revealed card itself — a reveal dies if the slot changes
   until: number;              // absolute ms; server stops serving the value after this
+  kind: RevealKind;           // "setup" | "jack" | "wrongMatch"
 }
 
 export interface Standing {
@@ -196,10 +213,12 @@ export type Action =
   | { type: "startGame" }
   | { type: "peek"; cardIndex: number }
   | { type: "selectCard"; cardIndex: number }
+  | { type: "clearSelection" }
   | { type: "draw" }
   | { type: "discardDrawn" }
-  | { type: "swapDrawn"; cardIndex: number }
-  | { type: "burn"; cardIndex: number }
+  | { type: "swapDrawn"; cardIndex: number; gridVersion: number }
+  | { type: "burn"; cardIndex: number; gridVersion: number }
+  | { type: "finishMatching" }
   | { type: "dutchCall" }
   | { type: "queenSwap"; a: Target; b: Target }
   | { type: "declineQueen" };
@@ -209,7 +228,7 @@ export interface Target { playerId: PlayerId; cardIndex: number; }
 
 **No action carries a card value, rank, or suit.** A client says "my grid index 3", never "my seven". The server resolves indices against truth state. Reject anything that looks like a self-reported value.
 
-`selectCard` is the PRD §10 "choose Swap but go idle" pre-selection: it records the grid index the active player intends to swap in, so the server can complete that swap automatically when `awaitChoice` expires. It carries no card data — only an index into the actor's own grid.
+`selectCard` is the PRD §10 "choose Swap but go idle" pre-selection: it records the grid index the active player intends to swap in, so the server can complete that swap automatically when `awaitChoice` expires. It carries no card data — only an index into the actor's own grid. `clearSelection` clears that server-held selection (tapping the selected card toggles it too). `swapDrawn` and `burn` carry the viewer's `myGridVersion`; a mismatch is refused with `STALE_VIEW` (A23). `finishMatching` is the irreversible "No match" (A21). Grid indices are validated against `MAX_GRID_CARDS = 52 * 3` (0–155) so repeated penalties can grow a grid past the 20-card deal cap.
 
 ### 4.3 Events — server → clients, for transient UI feedback
 
@@ -219,11 +238,13 @@ export type GameEvent =
   | { type: "playerLeft"; playerId: PlayerId }
   | { type: "gameStarted" }
   | { type: "cardDrawn"; playerId: PlayerId }
-  | { type: "cardDiscarded"; playerId: PlayerId; rank: Rank; suit: Suit }  // face-up → discard
-  | { type: "burned"; playerId: PlayerId; rank: Rank | null; correct: boolean }
+  | { type: "cardDiscarded"; playerId: PlayerId; rank: Rank; suit: Suit; cardIndex: number | null }  // face-up → discard
+  | { type: "burned"; playerId: PlayerId; rank: Rank | null; correct: boolean; cardIndex: number; penalty: boolean }
   | { type: "penaltyAdded"; playerId: PlayerId }
   | { type: "abilityGranted"; kind: "jack" | "queen"; playerId: PlayerId }
-  | { type: "peeked"; playerId: PlayerId; cardIndex: number }
+  | { type: "peeked"; playerId: PlayerId; cardIndex: number; kind: RevealKind }
+  | { type: "matchDone"; playerId: PlayerId; reason: "player" | "system" }
+  | { type: "matchWindowClosed"; reason: "allDone" | "timeout" }
   | { type: "queenSwapped"; a: Target; b: Target }
   | { type: "dutchCalled"; playerId: PlayerId }
   | { type: "turnPassed"; playerId: PlayerId }
@@ -232,7 +253,7 @@ export type GameEvent =
 
 Events are for animations/toasts only. **Clients must never reconstruct state from events** — the view is the state.
 
-> **Amendment (Phase 2).** `burned.rank` is `Rank | null`. A *correct* burn names the rank (the card goes face-up onto the discard pile, so it is public). A *wrong* burn reports `rank: null`: the card returns face down to its slot and nobody — not even the player who burned it — may learn its value. The first implementation used `Rank` here and leaked the burned card to every client; the server now emits `null` and the leak test in `src/server/integration.test.ts` asserts it.
+> **Amendment (Phase 2, extended Phase 7).** `burned.rank` is `Rank | null`. A *correct* burn names the rank (the card goes face-up onto the discard pile, so it is public). A *wrong* burn reports `rank: null`: the card returns face down to its slot; the burner alone learns it through a private `peeked`/`wrongMatch` reveal served in their own `myGrid`, and every other client learns nothing. `burned.cardIndex` and `burned.penalty` are slot/branch metadata — never a card value. `cardDiscarded.cardIndex` is the swapped-out slot or `null` when the drawn card itself was discarded (the discarded card is face-up and public either way). `matchDone` / `matchWindowClosed` are the match-window lifecycle events; a wrong burn's `penalty: false` means the center pile was empty (A24).
 
 ### 4.4 View projection — the anti-cheat boundary
 
@@ -250,8 +271,32 @@ export interface GameView {
   players: { id: PlayerId; name: string; seat: number; isHost: boolean; connected: boolean; cardCount: number; disconnectedAt: number | null }[];
   myGrid: GridCardView[];
   drawnCard: { rank: Rank; suit: Suit; value: number } | null;
-  matchWindow: { rank: Rank; deadlineAt: number } | null;
+  matchWindow: {
+    rank: Rank;
+    deadlineAt: number;
+    done: PlayerId[];
+    pending: PlayerId[];
+    total: number;
+  } | null;
   canBurn: boolean;
+  canFinishMatching: boolean;
+  myGridVersion: number;
+  myMatch: {
+    done: boolean;
+    attempts: number;
+    correct: number;
+    wrong: number;
+    penalties: number;
+    last: "correct" | "wrong" | null;
+  } | null;
+  selectedIndex: number | null;
+  activePeeks: {
+    playerId: PlayerId;
+    targetPlayerId: PlayerId;
+    cardIndex: number;
+    until: number;
+    kind: RevealKind;
+  }[];
   canDraw: boolean;
   canDiscardDrawn: boolean;
   canSwapDrawn: boolean;
@@ -272,6 +317,8 @@ export interface GridCardView {
 
 > **Amendment (Phase 2).** `queenResolverId` was added: during `awaitQueenSwap` it names the player who must resolve the swap now. Without it the UI would have to guess whose turn it is to answer the "swap two cards?" prompt. It is `null` in every other step.
 
+> **Amendment (Phase 7, 2026-12-15).** `matchWindow` gained `done` / `pending` / `total` (progress "2/4 done"); `canBurn` is false after `finishMatching`; `canFinishMatching`, `myGridVersion`, private `myMatch` counters (only the viewer's own attempts; last outcome never names the card), `selectedIndex`, `activePeeks` slot metadata (never a card id/rank/suit/value) and the renamed/new actions/events above were added. `seenCardCount` and `matchDecisions` are retired — see A21/A23/A24.
+>
 > **Amendment (Phase 4, approved 2026-10-26 — implemented 2026-11-14).** Three display-only fields were approved for the board: `discardPileCount` (the pile shows a count, not just its top card), `serverNow` (clients derive their countdown offset from the server clock, so a skewed device clock cannot distort a deadline) and `players[].disconnectedAt` (an accurate `Reconnecting 0:42` countdown against the 60 s grace window; `null` while connected). All three are metadata: none may carry a card identity, and `projectView` must still pass every leak test in `src/game/view.test.ts`. All three landed in `src/game/types.ts` + `src/game/view.ts` with leak tests; the client captures the `serverNow − Date.now()` offset when a view arrives and hands it to the board as a plain number, so no render ever reads the wall clock.
 
 ```ts
@@ -537,7 +584,7 @@ game:error   { code, message }
 
 ## 9. Phase 4 — Game board
 
-> **Status: done (2026-11-14).** The board and results screen are implemented in `src/components/game/**` (`GameBoard`, `GameHeader`, `OpponentRail`, `PlayerGrid` + `CardSlot`, `CenterPiles`, `TurnPanel`, `MatchBanner`, `DutchCallDialog`, `ConnectionBanner`, `EventToast`, `ResultsScreen`) plus the pure display helpers in `game-ui.ts` (unit-tested) and the ticker in `use-now.ts`. `/room/[code]` renders `<GameBoard>` for every non-lobby view; `?local=1` selects the `LocalGameClient` dev harness (`/room/CODE?local=1` seats you at a fresh table with three simulated opponents). Built against the real Figma frames (mobile `4:61`/`4:187`, desktop `5:351`, results `3:187`/`5:160`), read via the Figma MCP server. Verified: 209 vitest cases, lint, tsc, production build and `npm run sim` (5/5 games, 0 leaks) all clean.
+> **Status: done (2026-11-14); board layout and interaction reworked in Phase 7 (§11a).** The board and results screen are implemented in `src/components/game/**` — the current surface is `GameBoard` + `GameHeader`, `GameMenu`, `StatusStrip`, `DrawnCardOverlay`, `MatchBanner`, `OpponentRail`, `CenterPiles`, `PlayerGrid` + `CardSlot`, `PeekAnnouncement`, `ToastStack`, `ActivityDrawer`, `CardFlightLayer`, `DutchCallDialog`, `ConnectionBanner` and `ResultsScreen` (the original `TurnPanel` and `EventToast` were removed in Phase 7). `/room/[code]` renders `<GameBoard>` for every non-lobby view; `?local=1` selects the `LocalGameClient` dev harness (`/room/CODE?local=1` seats you at a fresh table with three simulated opponents). Built against the real Figma frames (mobile `4:61`/`4:187`, desktop `5:351`, results `3:187`/`5:160`), read via the Figma MCP server. Verified: 209 vitest cases, lint, tsc, production build and `npm run sim` (5/5 games, 0 leaks) all clean.
 >
 > **Recorded divergences from the design mock** (approved during the build):
 > - ~~The results screen ships without the mock's "Play again" button~~ **resolved in Phase 5** — `room:rematch` landed and the button is there (plan §10).
@@ -561,7 +608,7 @@ Layout:
 - **Queen swap UI**: pick a card from one player's grid, then a card from another's; confirm/cancel.
 - **Dutch Call button**: enabled only when `canDutchCall` (turn start + exactly 1 card). Confirmation dialog explaining the consequences.
 - **Connection banner**: disconnected → "Reconnecting…", with a 60s countdown to seat forfeiture.
-- **Design**: mobile board `4:61` (your turn, drawn card) and `4:187` (match window); desktop board `5:351`. Mobile: opponents scroll horizontally, action sheet pinned to the bottom. Desktop: a **360 px turn sidebar on the right**, opponents across the top, your cards at the bottom. Card grid caps at 4 rows × 5 columns (`columns = ceil(cards / rows)`); your grid uses L/M cards, opponents S.
+- **Design**: mobile board `4:61` (your turn, drawn card) and `4:187` (match window); desktop board `5:351`. **Phase 7 replaced the Phase 4 360 px turn sidebar with a table-centric layout** (see §11a): mobile/desktop keep essentials around the table and move room info, help and activity into the menu/compact surfaces. Card grid caps at 4 rows × 5 columns (`columns = ceil(cards / rows)`); your grid uses L/M cards, opponents S (the deal cap is 20, but grids can grow past it through penalties).
 
 **Card components** (`src/components/card/`) — build these in parallel with Phase 1:
 - `CardFace` — SVG per rank/suit. Pip layouts for 2–10, and distinct artwork/letterforms for A/J/Q/K. Red for hearts/diamonds, black for spades/clubs. Corner indices top-left + bottom-right (rotated).
@@ -592,7 +639,7 @@ export interface GameClient {
 ```
 Implementations: `SocketGameClient` (real) and `LocalGameClient` (`src/lib/client/local-client.ts` — in-process `GameState` driven by `applyAction` / `applyTimeout` / `projectView`, the player's seat plus three simulated opponents that act only from their own `GameView`; dev-only, never the production default).
 
-**Phase 4 components** (`src/components/game/`): `GameBoard` (orchestrator; subscriptions, local selection state, clocks), `GameHeader`, `OpponentRail`, `PlayerGrid` + `CardSlot`, `CenterPiles`, `TurnPanel` (360 px desktop sidebar / pinned mobile action sheet), `MatchBanner`, `DutchCallDialog`, `ConnectionBanner`, `EventToast`, the results components, and `use-now.ts` (a ticker that only runs while a deadline or reveal is live). Replace the placeholder in `src/app/room/[code]/page.tsx` with `<GameBoard client={client} view={view} code={code} onLeave={onLeave} />`.
+**Phase 4 components** (`src/components/game/`): `GameBoard` (orchestrator; subscriptions, local interaction state, clocks), `GameHeader`, `OpponentRail`, `PlayerGrid` + `CardSlot`, `CenterPiles`, `MatchBanner`, `DutchCallDialog`, `ConnectionBanner`, the results components and `use-now.ts` (a ticker that only runs while a deadline or reveal is live). **Phase 7** replaced the original `TurnPanel`/`EventToast` with `GameMenu`, `StatusStrip`, `DrawnCardOverlay`, `PeekAnnouncement`, `ToastStack`, `ActivityDrawer`, `CardFlightLayer`, `ChipButton` and the pure `card-flights.ts` — see §11a.
 
 **Interaction mapping**
 - `setupPeek` → own grid selectable, `peek`, show the value, hide it client-side after the design's short window.
@@ -611,7 +658,7 @@ Implementations: `SocketGameClient` (real) and `LocalGameClient` (`src/lib/clien
 
 ## 10. Phase 5 — Rematch & post-game
 
-> **Status: done (2026-11-14).** A host-only `room:rematch` (§7) plus the Practice-vs-bots entry point. The results screen (`src/components/game/ResultsScreen.tsx`) now carries the mock's actions: the host gets **Play again** (primary, `md:w-[320px]`, "Starting…" while the request is in flight) above a secondary **Leave room**; non-hosts see `Waiting for {host} to start the next game…`. Refusals surface as a toast over the results screen (the `EventToast` renders in both board branches). Host identity for the button comes from the **lobby**, not the results view: a host who forfeited transfers in the lobby but not in the frozen `GameView`. Verified: 225 vitest cases, lint, tsc, production build and `npm run sim` (5/5 games, 0 leaks) all clean.
+> **Status: done (2026-11-14).** A host-only `room:rematch` (§7) plus the Practice-vs-bots entry point. The results screen (`src/components/game/ResultsScreen.tsx`) now carries the mock's actions: the host gets **Play again** (primary, `md:w-[320px]`, "Starting…" while the request is in flight) above a secondary **Leave room**; non-hosts see `Waiting for {host} to start the next game…`. Refusals surface as a toast over the results screen (the toast stack renders in both board branches). Host identity for the button comes from the **lobby**, not the results view: a host who forfeited transfers in the lobby but not in the frozen `GameView`. Verified: 225 vitest cases, lint, tsc, production build and `npm run sim` (5/5 games, 0 leaks) all clean.
 >
 > **Decisions recorded:**
 > - **Rematch = immediate fresh deal**, same seats, same settings, fresh seed — no lobby round-trip (the alternative needed a way to clear every client's cached `phase: "over"` view, which `GameView` has no payload for). Recorded limitation: while a game object exists `room:join` refuses, so a room that drops below 3 seats cannot be refilled — the rematch is refused with `NOT_ENOUGH_PLAYERS` and the players leave.
@@ -623,7 +670,45 @@ Implementations: `SocketGameClient` (real) and `LocalGameClient` (`src/lib/clien
 
 ## 11. Phase 6 — Polish
 
-Reconnect UX polish · animations (card flip, pile movement) · optional sound effects · responsive/mobile layout pass · accessibility (keyboard, focus, contrast) · a final rules audit against this document.
+> **Status: done (2026-12-15).** Board polish delivered as five incremental slices on top of Phase 5:
+>
+> - **One-screen mobile board.** `GameSurface` is `h-dvh overflow-hidden` on mobile (desktop keeps its scroll). A compact header (48 px, icon-only How to play, Leave, timer pill), a single-row opponent strip that fits 2–5 seats, the center piles, a context-sensitive action bar directly above the hand, then the hand. Under 720 px tall (`useIsShortScreen`) the board steps one card size down (`compactMobileOwnGridSpec`, S center piles) so 360×640 stays one screen; taller phones keep the design sizes. The dev badge is disabled (`devIndicators: false`) so it cannot cover controls.
+> - **Larger center cards.** Draw/discard/drawn use L on desktop and M on mobile (S on a short phone), matching the hand's card family instead of the old S pile.
+> - **Selection fix.** The selected swap slot is server-held (`GameView.selectedIndex`); tapping it again sends the new `clearSelection` action, so a tap toggles. Queen picks toggle too (tap again to un-pick). The UI state machine was audited: peek, choice/swap, burn, queen and decline each own their states, and no local selection survives a step change (the surface is keyed by the step identity).
+> - **Match window 20 s + No match.** `MATCH_WINDOW_MS = 20_000`; the banner shows the clock and progress, and **No match** is irreversible. The window closes when `pendingInMatchWindow` is empty; the timer still closes it with pending players. Disconnects and forfeits are auto-resolved (`reason: "system"`). **No other client learns the wrong-burned card**: the event emits `rank: null`; the burner alone gets an 8 s private `wrongMatch` reveal, displayed for ~3 s and re-hidden before the server window ends. (Phase 7 finalized the model as `matchDoneBy` / `matchAttempts` / `finishMatching` and `gridVersion` — see §11a and A17/A21/A23/A24.)
+> - **Peek visibility.** `activePeeks` projects `{playerId, targetPlayerId, cardIndex, until, kind}` only. A seat shows an eye badge + "peeking card N" and the opponent grid slot glows; no card identity is serialised.
+> - **Motion.** CSS keyframes in `@theme` (`card-enter`, `pile-pop`, `card-reveal`, `peek-pulse`, `penalty-in`) for draw, discard, peek reveal, opponent peek glow and penalty entrance; Phase 7 adds the drawn-card zoom, wrong-match shake and fixed ghost-card flights. `prefers-reduced-motion` collapses every animation/transition to instant — the server remains the timing authority, so reduced motion never delays an action or hides a card. Sound is still out of scope.
+>
+> Verified: 245 vitest cases, lint, tsc, production build and `npm run sim` (5/5 games, 0 leaks) all clean.
+
+---
+
+## 11a. Phase 7 — Card-tap interaction, repeat matches, table board
+
+> **Status: done (2026-12-15).** The UI/UX + rules patch landed on top of Phase 6 in the same working tree. 275 vitest cases pass across 16 files; lint, tsc, `npm run bench` (1000 games, 0 invariant violations), `npm run sim` (5/5 games, 0 leaks) and the production build are clean.
+
+**Rules / server / view (Phase 7A)**
+- **Repeat match attempts.** `GameState` replaces `burnableBy` with `matchAttempts: MatchAttempt[]` + `matchDoneBy: PlayerId[]`. A player may tap any number of cards in one 20 s window: correct burns remove the card, wrong burns keep the card face down, give the burner a private `wrongMatch` reveal (8 s, displayed ~3 s) and draw one penalty card from the center pile while one exists; there is no cap or cooldown. A wrong guess does not resolve the player.
+- **No match / window close.** The action `finishMatching` (replaces `skipMatch`) records the player in `matchDoneBy` irreversibly; retries are refused with `ALREADY_USED` and burns after it with `NOT_ALLOWED`. The window closes early only when every player is done (`matchWindowClosed {reason:"allDone"}`), otherwise the 20 s timeout closes it with the remaining players pending (`reason:"timeout"`). Disconnected/forfeited seats are auto-resolved with `matchDone {reason:"system"}`. Clearing the last card still wins instantly.
+- **Optimistic concurrency.** Every `PlayerState` carries a monotonic `gridVersion`, bumped on correct/wrong burns, penalties, `swapDrawn` and both sides of a queen swap. `burn` and `swapDrawn` carry `gridVersion`; a mismatch is refused with `STALE_VIEW`. `MAX_GRID_CARDS = 52 * 3` bounds protocol card indices (0–155) so repeated penalties cannot hit a validation wall.
+- **Ordering.** The transport calls `settleRoomState` before applying any action: an action arriving after a deadline is refused after the timeout result has been broadcast. Same-socket actions apply in arrival order; burn application is atomic; a rapid second burn queued against the old view is refused with `STALE_VIEW` without double-removing or double-penalizing. Two sockets burning at once apply serially in arrival order.
+- **Rename/event contract.** `skipMatch` → `finishMatching`; `matchSkipped` → `matchDone`; `matchWindowClosed` and `burned.penalty` added; `cardDiscarded.cardIndex` and `burned.cardIndex` added; `peeked` carries `kind`; `Reveal.kind` keeps `setup`/`jack`/`wrongMatch`; `gridVersion` replaces `seenCardCount` in view + protocol.
+
+**Board UX (Phase 7B–7E)**
+- **Direct card taps replace the big action panel.** `TurnPanel` and `EventToast` are deleted. Your grid is the action surface: tap a card to peek / select for swap / burn / pick for a Queen swap; tap the draw pile to draw. `StatusStrip` carries only copy plus compact ≥44 px `ChipButton`s that cannot live on a card or pile (Dutch Call, Swap cards / Skip, Show card). `DrawnCardOverlay` zooms the drawn card with its name + points and Swap-with-this-card / Discard actions (tap a hand card to select; tapping the drawn card reopens it). `MatchBanner` shows the rank, 20 s pill, `n/m done`, private feedback and the **No match** chip; feedback derives from `myMatch.last` and clears on the next attempt / step.
+- **Table-centric layout.** `GameHeader` (menu, headline, timer), `OpponentRail`, `CenterPiles`, compact status/match strip, then your hand. Mobile stays one screen (`h-dvh`; `useIsShortScreen` compacts cards; the surface can scroll instead of clipping edge cases). Desktop/tablet (`≥768`) uses the same table layout with compact overlapping opponent fans; the arc widens at `≥1024`. Room code + invite copy, settings, How to play, activity log and Leave (with inline confirmation) live in `GameMenu` (native `<dialog>`).
+- **Notifications.** Mobile/tablet use `ToastStack` (non-blocking, max 2 visible, 3.5 s auto-dismiss, tap to dismiss, duplicate merging, persistent connection toast). Desktop (`≥1024`) adds a collapsed `ActivityDrawer` with unread count and larger-text log; the same log is available in the menu on every size.
+- **Peek announcement.** `PeekAnnouncement` shows the large "Everyone can peek!" overlay at `setupPeek` and when `awaitPeek` starts with tokens (`peekAnnouncementFor`). It is non-modal (`pointer-events-none`), auto-dismisses after 2.2 s, and dismisses on the first tap/key without swallowing that tap. Jack discard/correct-burn share copy mentions that everyone can peek when the window closes. How to Play step 3 now documents repeat attempts, wrong-match private peek + penalty, irreversible No match and the 20 s window.
+- **Motion.** CSS keyframes only (`globals.css` `@theme`): card draw/discard entrance, drawn-card zoom, discard land, pile pop, reveal flip, opponent peek glow, penalty drop-in, wrong-match shake, plus `CardFlightLayer` ghost-card flights driven by `client.onEvent` (`card-flights.ts` pure mapping, fixed layer; skipped entirely for `prefers-reduced-motion`; 260 ms flights, 40 ms arc stagger; event-driven so an initial/reconnect view never animates and state is never delayed).
+- **New/changed UI modules:** `GameBoard`, `GameHeader`, `GameMenu`, `StatusStrip`, `DrawnCardOverlay`, `MatchBanner`, `PeekAnnouncement`, `ToastStack`, `ActivityDrawer`, `CardFlightLayer`, `card-flights.ts`, `ChipButton`, `OpponentRail`, `CenterPiles`, `PlayerGrid`, `CardSlot`, `ConnectionBanner`, `game-ui.ts` (+ tests), `use-now.ts` (`useIsWide`, `useIsShortScreen`), `globals.css`. `HowToPlayDialog`/`HowToPlayButton` updated.
+
+**Recorded implementations / open decisions to confirm**
+1. **Empty center pile wrong match:** `penalty: false` (no penalty card is drawn, no crash); copy says "the center pile is empty". The match banner avoids claiming a penalty when only `myMatch.last === "wrong"` is known; the toast states "penalty card added" only when `burned.penalty` is true.
+2. **Drawn-card flow is two-step:** tapping a hand card selects it server-side (`selectCard`) and enables "Swap with this card"; it is not an immediate swap. **Queen swap** uses a compact confirm bar ("Swap cards" after two picks, plus "Skip") rather than auto-committing on the second pick. Both are UI choices that can be changed without touching the engine.
+3. **Desktop/tablet composition:** the UNO Online reference/Figma frame was unavailable in this environment (no Composio; only the Home/Lobby/Board frames from the Dutch Call Figma file are readable); the table-centric composition is a structural match, not an exact frame copy. The activity drawer is visible from `lg` (1024 px) to avoid overlapping the hand at tablet widths. Mobile queen-swap picking and >20-card grids can scroll rather than clip.
+4. **Temporary UI state & accessibility:** `PeekAnnouncement` timing (2.2 s / one-shot dismiss) and the drawer threshold above are implementation defaults. Manual browser/accessibility verification (focus return, 360×640–430×932 fit, reduced-motion, keyboard) is still pending — this environment has no browser automation.
+5. **Deploy compatibility:** action/event renames (`finishMatching`, `matchDone`, `gridVersion`) are intentionally breaking; frontend and game server must deploy together.
+6. **Duplicate noise suppression:** a `STALE_VIEW` arriving within 2 s of the viewer's own burn is suppressed as UI noise; the lock still clears on the error. This assumes clock skew is negligible between client and server (same device clock).
 
 ---
 
@@ -635,7 +720,7 @@ The PRD leaves these open. Physical-game research informed the defaults. **Corre
 |---|---|---|
 | A1 | Match window scope | Opens only for the active player's discard (the drawn card, or the card swapped out). Burns inside a window do **not** open new windows. |
 | A2 | Who may burn | Everyone, including the active player. |
-| A3 | Wrong burn | Card returns face-down to its original slot + 1 penalty card drawn from the **top of the center pile**; that player may not burn again in the window. |
+| A3 | Wrong burn | Card returns face-down to its original slot; the burner gets a private 8 s `wrongMatch` reveal (never broadcast) and 1 penalty card is drawn from the **top of the center pile** if one exists (`penalty: false` when the pile is empty). The player **stays eligible** and may guess again or repeat wrong guesses — no cap, no cooldown (amended Phase 7, A24). |
 | A4 | Setup peek | Exactly **one** card, private, per the PRD (the physical game grants two). |
 | A5 | Reveal duration | 8 seconds, then the value is dropped server-side and never re-served. |
 | A6 | Dutch Call timing | Offered at the start of your turn, **before drawing**, only with exactly 1 card left. |
@@ -649,10 +734,15 @@ The PRD leaves these open. Physical-game research informed the defaults. **Corre
 | A14 | Turn order | Join order (seat 0 = host = first player), clockwise. |
 | A15 | Ties in the final tally | Co-winners — both marked `isWinner: true`. |
 | A16 | Burn during the window after a Jack/Queen | The burned Jack/Queen grants its ability (Jack → all players get a peek token; Queen → the burner gets a queen token). Abilities resolve after the window closes, jacks before queens. |
-| A17 | Length of the match window | A fixed **30 s** window (PRD §10), not "until everybody burned". The window closes early only when *every* player has already burned incorrectly (each wrong burn removes that player from the window). A **correct** burn does **not** end that player's chance to burn again — they may still burn a second matching card. |
+| A17 | Length of the match window | A fixed **20 s** window (amended from the PRD §10's 30 s; `MATCH_WINDOW_MS` in `src/game/engine.ts` is the single source), not "until everybody burned". Burns (correct **or** wrong) never close or resolve a player's window; the window closes early only when *every* player is in `matchDoneBy` via irreversible **No match** (`finishMatching`) or a `system` auto-done. `pendingInMatchWindow` = players not in `matchDoneBy` is the close check. The 20 s timer still closes the window with undecided players left pending. Clearing a grid still ends the game instantly. |
 | A18 | Length of the ability window | One **30 s** window per ability phase, shared by all token holders. The deadline is **not** refreshed when a queen token is resolved and the next holder takes over; the remaining holders share whatever is left of the original window, and any token still unclaimed when the window closes expires. |
 | A19 | A reveal and a changing slot | A reveal is bound to the **card** it exposed (`Reveal.cardId`), not just to the grid slot. If the card in that slot is replaced before the reveal expires (a queen swap, a swap-draw), the reveal dies and the new card is **not** revealed. The player never learns the value of a card they did not peek at. |
 | A20 | Queen swap scope | The PRD's two mentions were reconciled in favour of the **permissive** reading (PRD §5.4.4: "swap-any-two-cards"). A queen token may swap **any** two cards: the resolver's own grid with another player's grid, two other players' grids, or two cards of one grid. Only a card swapped with itself is rejected (`INVALID_TARGET`). A blind same-grid swap is a reordering of the resolver's own face-down cards — it reveals nothing, so it is not an information leak. |
+| A21 | "No match" and disconnects in the window | **No match** (`finishMatching`, renamed from `skipMatch` in Phase 7) is irreversible: it adds the player to `matchDoneBy` and emits `matchDone {reason:"player"}`; a retry returns `ALREADY_USED`, and any later burn returns `NOT_ALLOWED`. Disconnecting or forfeiting during the window auto-adds the player to `matchDoneBy` with `matchDone {reason:"system"}` (sweeper + forfeit path), without waiting for the 20 s timer. The timeout closes the window with remaining players still pending; the view exposes `matchWindow.done/pending/total` and `matchProgress` renders `n/m done`. |
+| A22 | Peek visibility to others | Other clients learn only that a player is peeking and at **which slot**: `activePeeks[] = { playerId, targetPlayerId, cardIndex, until, kind }`. The card id/rank/suit/value never leaves `projectView`. The seat shows an eye badge and "peeking card N"; an opponent grid (desktop, or the queen-swap picker) glows the slot. A reveal dies when the slot no longer holds the revealed card (A19), so the cue dies with it. |
+| A23 | Stale burn/swap taps | Each `PlayerState` has a monotonic `gridVersion` (exposed as `myGridVersion`), bumped by every grid mutation: correct burn, wrong-burn penalty, `swapDrawn`, and both sides of a `queenSwap`. `burn` and `swapDrawn` carry `gridVersion`; a mismatch is refused with `STALE_VIEW` — a correct burn shifts later indices, and a wrong burn's penalty changes the grid even when a later correct burn restores the old length. The client suppresses a `STALE_VIEW` that directly follows its own burn (and still clears its pending lock). Two players burning at once are independent: each is applied serially against the state at arrival, in socket arrival order; the guard only kills a single player's queued taps. |
+| A24 | Repeat match attempts | A player may attempt as many burns as they like in one window (correct or wrong), with no cap and no cooldown. A wrong burn leaves the card face down in its slot, creates a private `wrongMatch` reveal for the burner only (8 s; client displays ~3 s; latest live reveal wins if a slot has several), and draws one penalty card from the top of the center pile if the pile is non-empty (`burned.penalty` records whether one was drawn). If the center pile is empty, the wrong attempt is still recorded and the burner still gets the private peek, but no penalty card is added (`penalty: false`). A wrong-guess penalty can grow a grid past the 20-card deal cap; protocol indices are bounded by `MAX_GRID_CARDS = 156` (0–155). `matchAttempts` records every attempt in server-applied order (used only for aggregate `myMatch` counters and tests; `myMatch` never exposes a card value). |
+| A25 | Retired terms & event metadata | `seenCardCount`, `matchDecisions`, `matchSkipped`, `skipMatch` and `burnableBy` are retired — do not reintroduce them. `matchDoneBy` + `matchAttempts` are cleared on window open/close, turn advance, game end and rematch. `cardDiscarded.cardIndex` is the swapped-out slot (or `null` for a discarded draw) and is public because the discarded card is face-up; `burned.rank` stays `null` on a wrong burn and `burned.cardIndex` is slot metadata only. The transport settles expired deadlines before applying an incoming action (`settleRoomState`), so a late action is refused with `WRONG_PHASE` after the timeout broadcast; burn application is synchronous/atomic. Renamed actions/events require frontend + game server to deploy together. |
 
 **Deliberate divergences from the physical game, following the PRD:** red King = 13 (physical: 15 or −2/−3) · Ace = 1 (some variants: −1) · no King ability · no discard-pile draws · single-round scoring rather than a 100-point match · Jack/Queen powers as the PRD defines them · no jokers, standard 52-card deck · 3–6 players with a fixed grid, rather than 2–10 players with 4 cards.
 
@@ -660,7 +750,7 @@ The PRD leaves these open. Physical-game research informed the defaults. **Corre
 
 ## 13. Out of scope for v1
 
-Accounts · login · chat/voice · spectator mode · AI/bot players as participants · persistent stats/history · discard-pile draws · discard-pile recycling · Dutch success/failure scoring · multi-round 100-point match scoring · sound effects and animations (Phase 6 only) · mobile native app.
+Accounts · login · chat/voice · spectator mode · AI/bot players as participants · persistent stats/history · discard-pile draws · discard-pile recycling · Dutch success/failure scoring · multi-round 100-point match scoring · sound effects (motion landed in Phases 6–7; sound remains out of scope) · mobile native app.
 
 > **Exception (Phase 5).** "AI/bot players as participants" means bots seated in a **real network room** — still out of scope, no protocol surface exists for them. The Practice-vs-bots entry (`/practice`, plan §10) is different: it is the in-process `LocalGameClient` dev harness with a product entry point. Bots there never touch the server, the room registry or a real room.
 
@@ -673,7 +763,7 @@ Accounts · login · chat/voice · spectator mode · AI/bot players as participa
 3. **Never put game logic in React components.** Components render `GameView` and dispatch `Action`s. All rules live in `src/game/**`.
 4. **Never use `Date.now()` or `Math.random()` in `src/game/**`.** Time and randomness arrive via `ctx` and the seeded PRNG.
 5. **Never mutate `GameState` in place.** Return a new state object.
-6. **Grid shape is capped at 4 rows × 5 columns** — 20 cards maximum, regardless of difficulty.
+6. **Grid shape is capped at 4 rows × 5 columns** — the deal is at most 20 cards regardless of difficulty, but repeated wrong-match penalties can grow a grid past 20 during play (protocol bound `MAX_GRID_CARDS = 52 * 3`, indices 0–155; the UI scrolls large grids instead of clipping).
 7. **Card values:** red King 13, black King 0, Jack/Queen 10, Ace 1, numbers = face value. No jokers.
 8. **Matching is by rank, not by score value** — a Jack matches a Jack, not a Queen.
 9. **The match window opens only for the active player's discard.** Burns do not open new windows.
@@ -684,10 +774,12 @@ Accounts · login · chat/voice · spectator mode · AI/bot players as participa
 14. **A reveal binds to a card, not to a slot.** If the card occupying a revealed slot is replaced before the reveal expires (a queen swap, a swap-draw), the reveal must die — otherwise the player is shown the value of a card they never peeked at.
 15. **`selectCard` carries an index, not a card.** It is the PRD §10 "I chose Swap but went idle" pre-selection; the server completes the swap on expiry.
 16. **A queen swap may pick any two cards** — including two cards of the same grid. When both targets sit in one grid, both slots must be rewritten, or a card is silently lost and card conservation breaks.
-17. **A wrong burn discloses nothing.** The burned card goes back to its slot face down; the `burned` event carries `rank: null`. Do not "helpfully" include the rank — that leaks a card to every client in the room.
-18. **A client may act on a stale view.** The server must refuse such an action (`WRONG_PHASE`, `NOT_YOUR_TURN`) rather than apply it. A refusal is correct behaviour, not a bug — do not weaken the engine's phase checks to "avoid" them.
-19. **A forfeited seat is only removed from the game state at a safe step boundary.** Removing a player mid-turn corrupts the turn order; `src/game/roster.ts` defers the removal until `turnStart` or `setupPeek`.
-20. **Never invent UI.** The Figma file ("Dutch Call – UI/UX Design (Mobile + Desktop)", key `z6RIAsrYU0eNdaC62WaCa9`) is the design contract; its tokens are mirrored in `AGENTS.md` → "UI/UX design system". No new colours, fonts, radii, spacing steps or layouts; orange marks the active turn and the one action that advances it, and nothing else. If the mirror and Figma disagree, Figma wins and `AGENTS.md` gets fixed in the same change.
+17. **A wrong burn discloses nothing publicly.** The burned card goes back to its slot face down; the `burned` event carries `rank: null` and only the burner gets a private `wrongMatch` reveal (in their own `myGrid`). Do not "helpfully" include the rank in the event — that leaks a card to every client in the room. `burned.penalty: false` when the center pile was empty.
+18. **A client may act on a stale view.** The server must refuse such an action (`WRONG_PHASE`, `NOT_YOUR_TURN`, `STALE_VIEW`) rather than apply it. A refusal is correct behaviour, not a bug — do not weaken the engine's phase checks to "avoid" them. `burn` / `swapDrawn` carry `gridVersion` (monotonic, bumped on every grid change); never drop the guard.
+19. **Repeat attempts never close the window; only `matchDoneBy` does.** A correct burn is not a resolution, a wrong burn is not a resolution, there is no attempt cap or cooldown. The window closes early only when every player is in `matchDoneBy` (`finishMatching` or `system` auto-done), otherwise on the 20 s timeout. "No match" is irreversible; retries return `ALREADY_USED`, burns after it `NOT_ALLOWED`.
+20. **Settle deadlines before applying actions, in arrival order.** `settleRoomState` runs before `applyAction`; burn application is atomic and serial. A late action must be refused after the timeout broadcast; same-socket queued actions apply in order and the stale second tap gets `STALE_VIEW` without double-removing or double-penalizing.
+21. **A forfeited seat is only removed from the game state at a safe step boundary.** Removing a player mid-turn corrupts the turn order; `src/game/roster.ts` defers the removal until `turnStart` or `setupPeek`.
+22. **Never invent UI.** The Figma file ("Dutch Call – UI/UX Design (Mobile + Desktop)", key `z6RIAsrYU0eNdaC62WaCa9`) is the design contract; its tokens are mirrored in `AGENTS.md` → "UI/UX design system". No new colours, fonts, radii, spacing steps or layouts; orange marks the active turn and the one action that advances it, and nothing else. If the mirror and Figma disagree, Figma wins and `AGENTS.md` gets fixed in the same change.
 
 ---
 
@@ -699,4 +791,4 @@ Accounts · login · chat/voice · spectator mode · AI/bot players as participa
 4. Keep `src/game/**` pure — if you find yourself wanting to `import` anything from React, Next, or Node, the logic belongs elsewhere.
 5. After each phase: `npm run lint`, `npm test`, `npm run build`. All three must be clean.
 6. Record new rule clarifications in §12 and update the PRD if the product behaviour genuinely changed.
-7. If you stop mid-phase, leave `handover_task.md` current: status, the verified baseline (test count plus the four commands), the blocker, and the exact next action. It is the only file that records where work actually paused.
+7. `handover_task.md` is the running **Change Log & Notes** document for everything after v1. Every change (feature, rules patch, fix, dependency bump) appends a dated entry under `Change log` with what changed, the files/contracts touched, and the verified baseline (test count + commands run); keep the `Notes for the next agent` and `Open decisions` sections current. If a change modifies the architecture/contracts/rules in this v1 plan, update the relevant section here as well. This file is frozen at v1 otherwise.

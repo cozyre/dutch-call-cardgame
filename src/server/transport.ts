@@ -1,6 +1,11 @@
 import type { Server, Socket } from "socket.io";
 import type { Action, GameEvent } from "../game/types";
-import { applyAction } from "../game/engine";
+import {
+  applyAction,
+  applyTimeout,
+  pruneExpiredReveals,
+  resolveUnavailableInMatchWindow,
+} from "../game/engine";
 import { validateCustomSettings } from "../game/difficulty";
 import { projectView } from "../game/view";
 import { ActionSchema, ClientMessageSchema, type ClientMessage } from "./protocol";
@@ -258,6 +263,11 @@ function handleAction(ctx: TransportContext, socket: Socket, action: Action): vo
     return;
   }
 
+  // Plan A23/A25: settle expired deadlines before applying the action. An
+  // action arriving after its deadline therefore cannot beat the sweeper;
+  // the timeout result is broadcast first and the stale action is refused.
+  settleRoomState(ctx, room, now);
+
   const result = applyAction(room.state, action, seat.playerId, { now });
   if (!result.ok) {
     socket.emit("game:error", {
@@ -269,8 +279,60 @@ function handleAction(ctx: TransportContext, socket: Socket, action: Action): vo
 
   room.state = result.state;
   rooms.applyPendingForfeits(room);
-  broadcastViews(ctx, room.code);
+  broadcastViews(ctx, room.code, now);
   broadcastEvents(ctx, room.code, result.events);
+}
+
+/**
+ * Applies all server-side deadline work for a room without waiting for the
+ * periodic sweeper: prune expired reveals, auto-finish offline players in an
+ * open match window, run `applyTimeout`, then resolve pending forfeits.
+ * Emits any resulting events and re-projects views when state changed.
+ */
+export function settleRoomState(
+  ctx: TransportContext,
+  room: Room,
+  now: number,
+): boolean {
+  if (!room.state) return false;
+  let changed = false;
+
+  const pruned = pruneExpiredReveals(room.state, now);
+  if (pruned !== room.state) {
+    room.state = pruned;
+    changed = true;
+  }
+
+  while (room.state.step.kind === "matchWindow") {
+    const offline = room.state.players.find(
+      (player) =>
+        !player.connected && !room.state?.matchDoneBy.includes(player.id),
+    );
+    if (!offline) break;
+    const finished = resolveUnavailableInMatchWindow(room.state, offline.id, now);
+    if (!finished) break;
+    room.state = finished.state;
+    changed = true;
+    broadcastEvents(ctx, room.code, finished.events);
+  }
+
+  const timeout = applyTimeout(room.state, now);
+  if (timeout) {
+    if (timeout.ok) {
+      room.state = timeout.state;
+      changed = true;
+      broadcastEvents(ctx, room.code, timeout.events);
+    }
+  }
+
+  if (ctx.rooms.applyPendingForfeits(room)) {
+    changed = true;
+  }
+
+  if (changed) {
+    broadcastViews(ctx, room.code, now);
+  }
+  return changed;
 }
 
 /* ------------------------------------------------------------------ */

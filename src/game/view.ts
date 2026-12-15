@@ -23,9 +23,14 @@ export function projectView(state: GameState, playerId: PlayerId, now: number): 
     // A reveal is bound to the card it exposed. If the slot now holds a
     // different card (a queen swap, a swap-draw), the reveal is dead — the
     // player must not learn the value of a card they never peeked.
-    const reveal = liveReveals.find(
-      (entry) => entry.cardIndex === index && entry.cardId === card.id,
-    );
+    // With repeat wrong-match attempts a slot can hold several live reveals;
+    // the latest `until` wins so an older (shorter) reveal cannot hide a
+    // newer one early.
+    let reveal: (typeof liveReveals)[number] | undefined;
+    for (const entry of liveReveals) {
+      if (entry.cardIndex !== index || entry.cardId !== card.id) continue;
+      if (!reveal || entry.until > reveal.until) reveal = entry;
+    }
     if (!reveal) {
       return { index, revealed: null, revealedUntil: null };
     }
@@ -39,6 +44,35 @@ export function projectView(state: GameState, playerId: PlayerId, now: number): 
   const discardTop = state.discardPile.length
     ? state.discardPile[state.discardPile.length - 1]
     : null;
+
+  // Live reveals as public metadata. A reveal always targets the peeker's
+  // own grid; it dies if that slot no longer holds the revealed card. The
+  // card id itself never leaves this function.
+  const activePeeks: GameView["activePeeks"] = [];
+  for (const reveal of state.reveals) {
+    if (reveal.until <= now) continue;
+    const owner = state.players.find((player) => player.id === reveal.playerId);
+    const card = owner?.grid[reveal.cardIndex];
+    if (!card || card.id !== reveal.cardId) continue;
+    const duplicate = activePeeks.find(
+      (entry) =>
+        entry.playerId === reveal.playerId && entry.cardIndex === reveal.cardIndex,
+    );
+    if (duplicate) {
+      if (reveal.until > duplicate.until) {
+        duplicate.until = reveal.until;
+        duplicate.kind = reveal.kind;
+      }
+      continue;
+    }
+    activePeeks.push({
+      playerId: reveal.playerId,
+      targetPlayerId: reveal.playerId,
+      cardIndex: reveal.cardIndex,
+      until: reveal.until,
+      kind: reveal.kind,
+    });
+  }
 
   const drawnCard =
     step.kind === "awaitChoice" && isActivePlayer
@@ -70,9 +104,47 @@ export function projectView(state: GameState, playerId: PlayerId, now: number): 
     drawnCard,
     matchWindow:
       step.kind === "matchWindow"
-        ? { rank: step.rank, deadlineAt: step.deadlineAt }
+        ? {
+            rank: step.rank,
+            deadlineAt: step.deadlineAt,
+            done: state.matchDoneBy.filter((id) =>
+              state.players.some((player) => player.id === id),
+            ),
+            pending: state.players
+              .filter((player) => !state.matchDoneBy.includes(player.id))
+              .map((player) => player.id),
+            total: state.players.length,
+          }
         : null,
-    canBurn: step.kind === "matchWindow" && state.burnableBy.includes(playerId),
+    canBurn:
+      step.kind === "matchWindow" &&
+      me !== undefined &&
+      !state.matchDoneBy.includes(playerId),
+    canFinishMatching:
+      step.kind === "matchWindow" &&
+      me !== undefined &&
+      !state.matchDoneBy.includes(playerId),
+    myGridVersion: me?.gridVersion ?? 0,
+    myMatch:
+      step.kind === "matchWindow" && me
+        ? (() => {
+            const attempts = state.matchAttempts.filter(
+              (entry) => entry.playerId === playerId,
+            );
+            const last = attempts[attempts.length - 1];
+            return {
+              done: state.matchDoneBy.includes(playerId),
+              attempts: attempts.length,
+              correct: attempts.filter((entry) => entry.correct).length,
+              wrong: attempts.filter((entry) => !entry.correct).length,
+              penalties: attempts.filter((entry) => entry.penalty).length,
+              last: last ? (last.correct ? "correct" : "wrong") : null,
+            };
+          })()
+        : null,
+    selectedIndex:
+      step.kind === "awaitChoice" && isActivePlayer ? step.selectedIndex : null,
+    activePeeks,
     canDraw:
       step.kind === "turnStart" && isActivePlayer && state.drawPile.length > 0,
     canDiscardDrawn: step.kind === "awaitChoice" && isActivePlayer,

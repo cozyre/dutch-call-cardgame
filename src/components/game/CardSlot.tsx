@@ -17,6 +17,8 @@ interface CardSlotProps {
   onClick?: () => void;
   /** Accessible label for the interactive slot (state-dependent). */
   actionLabel?: string;
+  /** This slot was the viewer's latest wrong match — brief danger ring. */
+  wrong?: boolean;
 }
 
 /**
@@ -31,16 +33,25 @@ export function CardSlot({
   showFace,
   onClick,
   actionLabel,
+  wrong = false,
 }: CardSlotProps) {
   const interactive = state === "selectable" || state === "selected";
   const face = card.revealed;
 
-  const content =
-    showFace && face ? (
-      <CardFace rank={face.rank} suit={face.suit} size={size} />
-    ) : (
-      <CardBack size={size} />
-    );
+  // The key changes when the face appears, so the reveal animation replays
+  // for every peek instead of only on first mount.
+  const content = (
+    <div
+      key={showFace && face ? `${face.rank}-${face.suit}` : "back"}
+      className={cn("rounded-card", showFace && face && "animate-card-reveal")}
+    >
+      {showFace && face ? (
+        <CardFace rank={face.rank} suit={face.suit} size={size} />
+      ) : (
+        <CardBack size={size} />
+      )}
+    </div>
+  );
 
   const className = cn(
     "relative rounded-card outline-none",
@@ -49,6 +60,7 @@ export function CardSlot({
     state === "selected" && "ring-2 ring-oranje ring-offset-2 ring-offset-ink",
     state === "danger" && "ring-2 ring-danger ring-offset-2 ring-offset-ink",
     state === "muted" && "opacity-40",
+    wrong && "ring-2 ring-danger ring-offset-2 ring-offset-ink",
     interactive &&
       "focus-visible:ring-2 focus-visible:ring-oranje focus-visible:ring-offset-2 focus-visible:ring-offset-ink",
   );
@@ -62,6 +74,7 @@ export function CardSlot({
       type="button"
       onClick={onClick}
       aria-label={actionLabel}
+      aria-pressed={state === "selected"}
       className={cn("block", className)}
     >
       {content}

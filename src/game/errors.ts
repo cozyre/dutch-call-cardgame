@@ -5,6 +5,7 @@ export type GameErrorCode =
   | "OUT_OF_RANGE"
   | "NOT_ALLOWED"
   | "ALREADY_USED"
+  | "STALE_VIEW"
   | "GAME_OVER"
   | "PLAYER_NOT_FOUND"
   | "EMPTY_PILE"

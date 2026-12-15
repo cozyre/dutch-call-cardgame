@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_GRID_CARDS } from "../game/types";
 import type {
   Action,
   DifficultyPreset,
@@ -48,6 +49,9 @@ export const DifficultyPresetSchema = z.enum([
   "memorizer",
 ]);
 
+/** Largest legal grid index after repeat wrong-match penalties (plan A25). */
+const GridIndexSchema = z.number().int().min(0).max(MAX_GRID_CARDS - 1);
+
 export const GameSettingsSchema = z.strictObject({
   cardsPerPlayer: z.number().int().min(1).max(20),
   deckCount: z.number().int().min(1).max(3),
@@ -57,7 +61,7 @@ export const GameSettingsSchema = z.strictObject({
 /** A grid slot. Deliberately free of any card identity. */
 export const TargetSchema = z.strictObject({
   playerId: z.string().min(1).max(64),
-  cardIndex: z.number().int().min(0).max(19),
+  cardIndex: GridIndexSchema,
 });
 
 /* ------------------------------------------------------------------ */
@@ -70,12 +74,22 @@ export const TargetSchema = z.strictObject({
  */
 export const ActionSchema: z.ZodType<Action> = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("startGame") }),
-  z.strictObject({ type: z.literal("peek"), cardIndex: z.number().int().min(0).max(19) }),
-  z.strictObject({ type: z.literal("selectCard"), cardIndex: z.number().int().min(0).max(19) }),
+  z.strictObject({ type: z.literal("peek"), cardIndex: GridIndexSchema }),
+  z.strictObject({ type: z.literal("selectCard"), cardIndex: GridIndexSchema }),
+  z.strictObject({ type: z.literal("clearSelection") }),
   z.strictObject({ type: z.literal("draw") }),
   z.strictObject({ type: z.literal("discardDrawn") }),
-  z.strictObject({ type: z.literal("swapDrawn"), cardIndex: z.number().int().min(0).max(19) }),
-  z.strictObject({ type: z.literal("burn"), cardIndex: z.number().int().min(0).max(19) }),
+  z.strictObject({
+    type: z.literal("swapDrawn"),
+    cardIndex: GridIndexSchema,
+    gridVersion: z.number().int().min(0),
+  }),
+  z.strictObject({
+    type: z.literal("burn"),
+    cardIndex: GridIndexSchema,
+    gridVersion: z.number().int().min(0),
+  }),
+  z.strictObject({ type: z.literal("finishMatching") }),
   z.strictObject({ type: z.literal("dutchCall") }),
   z.strictObject({
     type: z.literal("queenSwap"),
