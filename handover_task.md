@@ -13,14 +13,40 @@ Running document for every change after the v1 baseline. The architecture contra
 
 ## Verified baseline
 
-- **Stage:** v1 shipped (Phases 0–7 complete) + board overlay/card-flight follow-up.
-- **Tests:** 283 vitest cases pass across 17 files.
+- **Stage:** v1.1 shipped (Phases 0–7 complete) + board overlay/card-flight follow-up + practice upgrade/table copy (2026-12-16).
+- **Tests:** 291 vitest cases pass across 18 files.
 - **Checks:** `npm run lint` clean · `npx tsc --noEmit` clean · `npm run build` clean · `npm run bench` (1000 games, 0 invariant violations) clean · `npm run sim` (5/5 games, 0 leaks) clean.
-- **Uncommitted state:** working tree sits on top of `2dc82eb phase 5 complete` and contains the Phase 6 polish + Phase 7 patch; preserve all of it when committing.
+- **Uncommitted state:** working tree sits on top of `2dc82eb phase 5 complete` and contains the Phase 6 polish + Phase 7 patch + the 2026-12-16 practice/copy changes; preserve all of it when committing.
 
 ---
 
 ## Change log
+
+### 2026-12-16 — practice bot count + memory, table announcements, penalty cap, results header
+
+**Practice bot mode**
+- `src/lib/client/bot-policy.ts` (new) owns the bots' decision policy: peeks unremembered slots first, draws/discards, Dutch Calls, burns from `known` (a `Map<slot, Rank>` filled from setup peeks, Jack peeks and private wrong-match reveals), holds "No match" for 2.5 s, declines queen swaps. Memory is reconciled against `myGridVersion` (cleared when the grid changed in a way the bot cannot model, e.g. someone else's queen swap), shifted after a correct burn and slot-deleted after `swapDrawn`. Bots still act only on `projectView(state, bot.id, now)`.
+- `LocalGameClient`: `bots` is now mutable; new `botCount` option (default 3), exported `MIN_BOTS = 2` / `MAX_BOTS = 5` / `maxBotsForSettings(settings)`, and a practice-only `setBotCount(count)` that rebuilds the lobby roster and refuses counts the current cards/decks cannot seat (routes through `onSettingsError`, no silent settings change). `GameClient` gained the optional `setBotCount?()` method (network client does not implement it).
+- UI: `PracticePanel` gained a −/+ bot stepper wired from `RoomView`; `PlayerList` takes `practice` and stops rendering empty waiting seats; Home's ghost caption now says 2–5 bots.
+
+**Table announcements**
+- `TableAnnouncement` moved from the keyed `GameSurface` into `GameBoard` so event-driven announcements survive the step transition. New event-driven **"Dutch Call!"** overlay on the `dutchCalled` event ("You called Dutch — one card left." / "<name> called Dutch — one card left."), auto-cleared after 2.2 s.
+- `game-ui.ts` `tableAnnouncementFor`: peek copy now always states the count (`Peek at 1 card — tap one of yours.` / `Peek at N cards — tap each one.`) because Jack tokens stack; queen-swap copy names the resolver (`You call swap!` / `<name> calls swap!`). A `queenSwapped` nonce re-keys the step announcement so the same holder swapping twice in one turn re-shows it.
+
+**Rules**
+- Engine: `MAX_PENALTIES_PER_WINDOW = 6` — a wrong burn draws a penalty card only while the actor has fewer than 6 `penalty: true` entries in `state.matchAttempts`. Further wrong burns still record and reveal privately with `burned.penalty: false`. Deliberately secret (not in `GameView`, not in copy); no new persistent state. `IMPLEMENTATION_PLAN.md` §12 A3/A24 amended (version bumped to v1.1).
+
+**Results**
+- `ResultsScreen`: `Final standings` heading + `Points · lowest wins` caption above the standing rows.
+
+**Copy**
+- Wrong-burn toast with no penalty: `… burned the wrong card — no penalty card` (covers both the empty pile and the new cap).
+
+**Tests**
+- `bot-policy.test.ts` (new): burns after the reveal window closes, forgets on an unexpected grid version, shifts slots after a correct burn, resets per deal.
+- `practice-client.test.ts`: add/remove bots within 3–6 seats and refusal outside it; settings-constrained cap refusal. `engine.test.ts`: the 6-penalty cap leaves the pile untouched and reports `penalty: false`. `game-ui.test.ts`: named swap copy and the peek-count copy.
+
+**How to test personally:** `/practice` → use the bot stepper (−/+ between 2 and 5) → Start game; peek as usual and watch bots burn cards they peeked earlier; trigger a Jack to see "Everyone can peek!" with the count; discard a Queen to see "<name> calls swap!"; call Dutch to see the "Dutch Call!" band; end a round to check the `Final standings` header.
 
 ### 2026-12-15 — board announcements + card-throw follow-up
 
@@ -65,19 +91,21 @@ Direct card-tap play, unlimited repeat match attempts, No match progress, toasts
 
 ## Open decisions (confirm with product)
 
-1. **Rules defaults implemented:** empty center pile wrong guess → `penalty: false` (no penalty card, toast says the center pile is empty); drawn-card swap is two-step (select hand card → "Swap with this card") rather than instant; queen swap uses a compact confirm bar ("Swap cards" / "Skip") rather than auto-commit on the second pick; unlimited penalties can grow grids past 20 (protocol cap 155; UI scrolls >20 cards / mobile queen picker rather than clipping).
+1. **Rules defaults implemented:** empty center pile wrong guess → `penalty: false` (no penalty card); at most 6 penalty cards per player per match window (secret cap; further wrong guesses still reveal privately with `penalty: false`), so `matchAttempts` can still exceed the grid's 20-card deal length but growth is bounded; drawn-card swap is two-step (select hand card → "Swap with this card") rather than instant; queen swap uses a compact confirm bar ("Swap cards" / "Skip") rather than auto-commit on the second pick; the UI scrolls >20-card grids / the mobile queen picker rather than clipping.
 2. **Layout reference:** the UNO Online reference and a matching Figma frame were inaccessible in this environment; the table-centric composition is structural (no sidebar, essentials only) rather than an exact frame match. Desktop activity drawer is deliberately `lg` (≥1024) so it cannot overlap the hand at tablet widths. Product sign-off against a reference/PNG export is still needed.
-3. **Table overlay timing:** 2.2 s auto-dismiss, first `pointerdown`/`keydown` dismisses without blocking the tap; shown at `setupPeek` and `awaitPeek` whenever the viewer has tokens, and at `awaitQueenSwap` for everyone (resolver and onlookers) with resolver-specific copy.
-4. **`STALE_VIEW` noise suppression:** a `STALE_VIEW` within 2 s of the viewer's own burn is suppressed as UI noise (pending lock still clears); relies on client/server clocks being close for that window.
-5. **Deploy compatibility:** action/event renames (`finishMatching`, `matchDone`, `gridVersion`) are breaking; frontend + game server must deploy together.
-6. **Verification still manual:** no browser automation was available, so 360×640–430×932 one-screen fit, keyboard/focus return, reduced-motion and animation timing were not screenshot-verified; smoke-test in a browser. Sound remains out of scope.
+3. **Table overlay timing:** 2.2 s auto-dismiss, first `pointerdown`/`keydown` dismisses without blocking the tap; shown at `setupPeek` and `awaitPeek` whenever the viewer has tokens (peek count always in the copy), at `awaitQueenSwap` for everyone with the resolver named, and on the `dutchCalled` event ("Dutch Call!"). Rendered by `GameBoard`, not the keyed `GameSurface`.
+4. **Practice bot strength:** bots now remember every card they legitimately saw (setup/Jack/private wrong-match reveals) and burn it after the reveal window, so matches actually happen; they still always discard the drawn card, decline queen swaps and hold "No match" 2.5 s. Difficulty is intentionally gentle (they are a practice partner, not a solver) — raise it only with product sign-off.
+5. **`STALE_VIEW` noise suppression:** a `STALE_VIEW` within 2 s of the viewer's own burn is suppressed as UI noise (pending lock still clears); relies on client/server clocks being close for that window.
+6. **Deploy compatibility:** action/event renames (`finishMatching`, `matchDone`, `gridVersion`) are breaking; frontend + game server must deploy together.
+7. **Verification still manual:** no browser automation was available, so 360×640–430×932 one-screen fit, keyboard/focus return, reduced-motion and animation timing were not screenshot-verified; smoke-test in a browser. Sound remains out of scope.
 
 ---
 
 ## Notes for the next agent
 
 - Engine purity holds: `src/game/**` has no `Date.now()`, `Math.random()` or I/O; ESLint enforces the import boundary. Keep per-player projection in `transport.broadcastViews` and never serialize hidden values or peeked card ids.
-- `matchAttempts`/`matchDoneBy` are cleared on window close, turn advance, game end and rematch — if you add a step transition, clear them there too.
+- `matchAttempts`/`matchDoneBy` are cleared on window close, turn advance, game end and rematch — if you add a step transition, clear them there too. `MAX_PENALTIES_PER_WINDOW` is derived from `matchAttempts`, so that clearing also resets the cap; do not move the counter to player state unless you also reset it on every window open/close.
+- Bots (`src/lib/client/bot-policy.ts`) may only read their own `projectView` plus their own `known` memory; never hand them a state or a card id. Their memory is reconciled by `myGridVersion`, so any new grid mutation must bump `gridVersion` (or bots will burn a slot they never saw). `setBotCount` lives on `LocalGameClient` only — the socket client must not implement it.
 - `GameSurface` is keyed on step identity (`stepKind`, turn player, deadline, resolver, match rank/deadline), so interaction state resets naturally; `pendingView === view` is the in-flight action lock and `client.onError` clears it. `CardFlightLayer` must stay in `GameBoard` (not inside the keyed `GameSurface`) or event-driven flights are cancelled by the step remount.
 - Card flight anchors: piles/opponent seats use `data-pile` / `data-seat-player`; the viewer's own seat fallback is `data-own-hand` (there is no own `data-seat-player`). Every own grid slot still exposes `data-card-player`/`data-card-index`.
 - `ActivityDrawer` only renders inside `GameSurface` (not on the results screen); `toastNode` renders over both board and results.

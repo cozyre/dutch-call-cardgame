@@ -34,6 +34,15 @@ export const ABILITY_WINDOW_MS = 30_000;
 export const REVEAL_MS = 8_000;
 
 /**
+ * Anti-spam guard (2026-12-16): a player may draw at most this many penalty
+ * cards in one match window. Further wrong burns still record an attempt and
+ * give the private reveal, but add no penalty, so one player cannot empty the
+ * center pile by spamming wrong guesses. Deliberately secret — it is never
+ * exposed in `GameView` or the event copy.
+ */
+export const MAX_PENALTIES_PER_WINDOW = 6;
+
+/**
  * The engine is a pure reducer: no `Date.now()`, no `Math.random()`, no I/O.
  * Time arrives through `ctx.now`, randomness through `GameState.rngState`.
  */
@@ -525,13 +534,17 @@ function handleBurn(
   // Wrong burn (plan A3/A21/A24): the card returns face down to its slot,
   // the burner alone gets a private reveal (never `rank` on the event), and
   // one penalty card is drawn from the top of the center pile when one is
-  // available. The player stays eligible and may try again — no cap, no
-  // cooldown. Penalty cards are taken in server arrival order, because
-  // actions are applied serially.
+  // available. The player stays eligible and may try again — no cooldown.
+  // A secret per-window cap stops one player from spamming the deck empty.
+  // Penalty cards are taken in server arrival order, because actions are
+  // applied serially.
+  const penaltiesTaken = state.matchAttempts.filter(
+    (attempt) => attempt.playerId === actor && attempt.penalty,
+  ).length;
   let players = state.players;
   let drawPile = state.drawPile;
   let penalty = false;
-  if (drawPile.length > 0) {
+  if (drawPile.length > 0 && penaltiesTaken < MAX_PENALTIES_PER_WINDOW) {
     penalty = true;
     const penaltyCard = drawPile[0];
     drawPile = drawPile.slice(1);

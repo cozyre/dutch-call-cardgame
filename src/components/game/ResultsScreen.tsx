@@ -94,16 +94,24 @@ export function ResultsScreen({
           </div>
         </div>
 
-        <ol className="mt-8 flex flex-col gap-4 md:mt-0 md:gap-5">
-          {standings.map((standing, index) => (
-            <StandingRow
-              key={standing.playerId}
-              standing={standing}
-              rank={index + 1}
-              you={standing.playerId === view.youId}
-            />
-          ))}
-        </ol>
+        <div className="mt-8 md:mt-0">
+          {/* The numbers beside each player are their point totals, and the
+              cards below are the faces that make that total. */}
+          <div className="mb-3 flex items-baseline justify-between gap-3 md:mb-4">
+            <h2 className="text-h2 text-tile">Final standings</h2>
+            <p className="text-caption text-glaze">Points · lowest wins</p>
+          </div>
+          <ol className="flex flex-col gap-4 md:gap-5">
+            {standings.map((standing, index) => (
+              <StandingRow
+                key={standing.playerId}
+                standing={standing}
+                rank={index + 1}
+                you={standing.playerId === view.youId}
+              />
+            ))}
+          </ol>
+        </div>
       </header>
     </main>
   );

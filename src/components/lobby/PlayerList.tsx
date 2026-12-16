@@ -8,15 +8,23 @@ interface PlayerListProps {
   players: LobbyPlayerView[];
   youId: string | null;
   maxPlayers: number;
+  /** Practice tables are filled by bots — no empty network seats to show. */
+  practice?: boolean;
 }
 
 /**
  * The lobby roster. Empty seats fill up to the six-player maximum; the
  * viewer's own row gets the orange avatar and an extra beat of space on
- * mobile, exactly as in the design.
+ * mobile, exactly as in the design. A practice table never shows waiting
+ * seats: its roster is you plus the chosen bots.
  */
-export function PlayerList({ players, youId, maxPlayers }: PlayerListProps) {
-  const missing = Math.max(0, maxPlayers - players.length);
+export function PlayerList({
+  players,
+  youId,
+  maxPlayers,
+  practice = false,
+}: PlayerListProps) {
+  const missing = practice ? 0 : Math.max(0, maxPlayers - players.length);
 
   return (
     <section className="rounded-panel bg-raised p-4 md:p-6">

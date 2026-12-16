@@ -522,7 +522,7 @@ describe("Phase 7 repeat-match copy and helpers", () => {
       tableAnnouncementFor(
         viewFor({ step: { kind: "setupPeek", deadlineAt: START + 30_000 } }),
       ),
-    ).toEqual({ title: "Everyone can peek!", detail: "Tap one of your cards." });
+    ).toEqual({ title: "Everyone can peek!", detail: "Peek at 1 card — tap one of yours." });
     expect(tableAnnouncementFor(viewFor({}))).toBeNull();
     const awaiting = makeFixture({
       grids: [[card("5", "S")], [card("6", "H")]],
@@ -552,14 +552,29 @@ describe("Phase 7 repeat-match copy and helpers", () => {
           step: { kind: "awaitQueenSwap", deadlineAt: START + 30_000, resolverId: "p0" },
         }),
       ),
-    ).toEqual({ title: "Swap two cards!", detail: "Pick any two cards on the table." });
+    ).toEqual({ title: "You call swap!", detail: "Pick any two cards on the table." });
     expect(
       tableAnnouncementFor(
         viewFor({
           step: { kind: "awaitQueenSwap", deadlineAt: START + 30_000, resolverId: "p1" },
         }),
       ),
-    ).toEqual({ title: "Swap two cards!", detail: "Player 2 can swap any two cards." });
+    ).toEqual({
+      title: "Player 2 calls swap!",
+      detail: "Player 2 can swap any two cards.",
+    });
+  });
+
+  it("names the number of peek cards when several Jacks were discarded", () => {
+    const manyPeeks = makeFixture({
+      grids: [[card("5", "S"), card("6", "H"), card("9", "C")], [card("7", "D")]],
+      step: { kind: "awaitPeek", deadlineAt: START + 30_000 },
+      peekTokens: [3, 0],
+    });
+    expect(tableAnnouncementFor(projectView(manyPeeks, "p0", START))).toEqual({
+      title: "Everyone can peek!",
+      detail: "Peek at 3 cards — tap each one.",
+    });
   });
 
   it("tones a correct burn as success and everything else as neutral", () => {

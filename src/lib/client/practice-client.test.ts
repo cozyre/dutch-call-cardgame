@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Action } from "@/game/types";
-import { LocalGameClient } from "./local-client";
+import { LocalGameClient, maxBotsForSettings } from "./local-client";
 import { getPracticeGameClient } from "./practice-client";
 
 /**
@@ -149,6 +149,65 @@ describe("practice client", () => {
       clock += 31_000;
     });
     expect(client.getCachedView()?.phase).toBe("over");
+    client.disconnect();
+  });
+
+  it("adds and removes bots inside the 3–6 seat restriction", () => {
+    const client = new LocalGameClient({
+      seed: 5,
+      autoStart: false,
+      now: () => 1_000,
+    });
+    client.connect();
+    void client.createRoom("Tester");
+    expect(client.getCachedLobby()?.players).toHaveLength(4);
+
+    client.setBotCount(2);
+    expect(client.getCachedLobby()?.players.map((player) => player.name)).toEqual([
+      "Tester",
+      "Maya",
+      "Jonas",
+    ]);
+    expect(client.getCachedLobby()?.canStart).toBe(true);
+
+    client.setBotCount(5);
+    expect(client.getCachedLobby()?.players.map((player) => player.name)).toEqual([
+      "Tester",
+      "Maya",
+      "Jonas",
+      "Priya",
+      "Sanne",
+      "Bram",
+    ]);
+    expect(client.getCachedLobby()?.players).toHaveLength(6);
+
+    const errors: string[] = [];
+    client.onError((error) => errors.push(error.code));
+    client.setBotCount(6);
+    client.setBotCount(1);
+    expect(errors.filter((code) => code === "NOT_ALLOWED")).toHaveLength(2);
+    expect(client.getCachedLobby()?.players).toHaveLength(6);
+    client.disconnect();
+  });
+
+  it("refuses a bot the current settings cannot seat", () => {
+    const client = new LocalGameClient({
+      seed: 5,
+      autoStart: false,
+      now: () => 1_000,
+    });
+    client.connect();
+    void client.createRoom("Tester");
+    // 12 cards × 4 seats = 48, leaving 4 centre-pile cards: valid.
+    client.updateSettings({ cardsPerPlayer: 12, deckCount: 1, preset: "custom" });
+    expect(maxBotsForSettings({ cardsPerPlayer: 12, deckCount: 1, preset: "custom" })).toBe(3);
+
+    const settingsErrors: unknown[] = [];
+    client.onSettingsError((errors) => settingsErrors.push(errors));
+    // 12 × 6 seats = 72 > 52: the sixth seat cannot be dealt.
+    client.setBotCount(5);
+    expect(client.getCachedLobby()?.players).toHaveLength(4);
+    expect(settingsErrors).toHaveLength(1);
     client.disconnect();
   });
 });

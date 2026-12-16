@@ -301,7 +301,7 @@ export function describeGameEvent(
       }
       return event.penalty
         ? `${nameOf(event.playerId)} burned the wrong card`
-        : `${nameOf(event.playerId)} burned the wrong card — the center pile is empty`;
+        : `${nameOf(event.playerId)} burned the wrong card — no penalty card`;
     case "penaltyAdded":
       // Covered by the wrong-burn copy; a second toast would be noise.
       return null;
@@ -530,32 +530,50 @@ export function statusCopy(view: GameView, queenPicks: Target[]): string | null 
  * or a peek phase they have tokens for, and whenever the queen-swap phase
  * starts. The overlay itself is non-modal and auto-dismisses; this helper
  * only decides when it is relevant and what it says.
+ *
+ * The peek copy always states how many cards may be peeked, because Jack
+ * tokens stack: two discarded Jacks before the phase opens mean two cards.
+ * The swap copy names the player, because a turn can hold more than one
+ * queen token and each holder resolves their own swap in sequence.
  */
 export function tableAnnouncementFor(
   view: GameView,
 ): { title: string; detail: string } | null {
   if (view.phase !== "playing") return null;
   if (view.stepKind === "setupPeek") {
-    return { title: "Everyone can peek!", detail: "Tap one of your cards." };
+    return peekAnnouncement(view.myPeekTokens || 1);
   }
   if (view.stepKind === "awaitPeek" && view.myPeekTokens > 0) {
-    return { title: "Everyone can peek!", detail: "Tap one of your cards." };
+    return peekAnnouncement(view.myPeekTokens);
   }
   if (view.stepKind === "awaitQueenSwap") {
-    if (view.queenResolverId === view.youId) {
-      return { title: "Swap two cards!", detail: "Pick any two cards on the table." };
-    }
     const resolver = view.players.find(
       (player) => player.id === view.queenResolverId,
     );
+    if (view.queenResolverId === view.youId) {
+      return {
+        title: "You call swap!",
+        detail: "Pick any two cards on the table.",
+      };
+    }
     return {
-      title: "Swap two cards!",
+      title: resolver ? `${resolver.name} calls swap!` : "Swap two cards!",
       detail: resolver
         ? `${resolver.name} can swap any two cards.`
         : "Pick any two cards on the table.",
     };
   }
   return null;
+}
+
+function peekAnnouncement(tokens: number): { title: string; detail: string } {
+  return {
+    title: "Everyone can peek!",
+    detail:
+      tokens === 1
+        ? "Peek at 1 card — tap one of yours."
+        : `Peek at ${tokens} cards — tap each one.`,
+  };
 }
 
 /** A transient toast row; `count` collapses duplicates within the dedupe window. */

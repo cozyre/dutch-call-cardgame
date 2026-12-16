@@ -12,7 +12,12 @@ import { RoomCodePanel } from "@/components/lobby/RoomCodePanel";
 import { PracticePanel } from "@/components/lobby/PracticePanel";
 import { SettingsPanel } from "@/components/lobby/SettingsPanel";
 import { getGameClient } from "@/lib/client/socket-client";
-import { getLocalGameClient } from "@/lib/client/local-client";
+import {
+  getLocalGameClient,
+  maxBotsForSettings,
+  MAX_BOTS,
+  MIN_BOTS,
+} from "@/lib/client/local-client";
 import { getPracticeGameClient } from "@/lib/client/practice-client";
 import {
   clearSeatToken,
@@ -209,6 +214,10 @@ export function RoomView({ code: rawCode, mode }: RoomViewProps) {
   const isHost = lobby !== null && lobby.youId !== null && lobby.youId === lobby.hostId;
   const minPlayers = lobby?.minPlayers ?? 3;
   const maxPlayers = lobby?.maxPlayers ?? 6;
+  // Practice tables are you + 2–5 bots; the settings' centre-pile budget can
+  // lower the upper bound, so the stepper mirrors what is actually allowed.
+  const botCount = Math.max(0, players.length - 1);
+  const maxBots = lobby ? maxBotsForSettings(lobby.settings) : MAX_BOTS;
   const shareLink =
     typeof window === "undefined" ? "" : `${window.location.origin}/?room=${code}`;
 
@@ -252,7 +261,12 @@ export function RoomView({ code: rawCode, mode }: RoomViewProps) {
         <div className="mt-5 flex flex-col gap-[22px] md:mt-8 md:flex-row md:items-start md:gap-[42px]">
           <div className="flex flex-col gap-[22px] md:w-[518px] md:flex-none md:gap-[26px]">
             {practice ? (
-              <PracticePanel />
+              <PracticePanel
+                botCount={botCount}
+                minBots={MIN_BOTS}
+                maxBots={maxBots}
+                onBotCount={(count) => client.setBotCount?.(count)}
+              />
             ) : (
               <RoomCodePanel
                 code={code}
@@ -264,6 +278,7 @@ export function RoomView({ code: rawCode, mode }: RoomViewProps) {
               players={players}
               youId={lobby.youId}
               maxPlayers={maxPlayers}
+              practice={practice}
             />
           </div>
           <div className="flex flex-col gap-[22px] md:min-w-0 md:flex-1 md:gap-[26px]">

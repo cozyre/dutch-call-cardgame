@@ -42,6 +42,12 @@ export interface GameClient {
 
   send(action: Action): void;
 
+  /**
+   * Practice-only table size (the in-process bot client): add or remove
+   * bots while the room is in the lobby. Network rooms do not implement it.
+   */
+  setBotCount?(count: number): void;
+
   onLobby(cb: (lobby: LobbyView) => void): Unsubscribe;
   onView(cb: (view: GameView) => void): Unsubscribe;
   onEvent(cb: (event: GameEvent) => void): Unsubscribe;

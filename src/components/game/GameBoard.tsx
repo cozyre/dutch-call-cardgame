@@ -84,6 +84,16 @@ export function GameBoard({
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [feed, setFeed] = useState<ToastItem[]>([]);
   const [rematchPending, setRematchPending] = useState(false);
+  // Event-driven announcements (currently the Dutch Call) and a nonce that
+  // re-opens the step announcement when the same queen holder resolves a
+  // second swap in one turn.
+  const [eventAnnouncement, setEventAnnouncement] = useState<{
+    id: number;
+    title: string;
+    detail: string;
+  } | null>(null);
+  const [queenSwapNonce, setQueenSwapNonce] = useState(0);
+  const announcementId = useRef(0);
   const toastId = useRef(0);
   const dismissToast = useCallback((id: number) => {
     setToasts((items) => items.filter((item) => item.id !== id));
@@ -116,6 +126,26 @@ export function GameBoard({
     const unsubscribeEvent = client.onEvent((event: GameEvent) => {
       if (event.type === "burned" && event.playerId === viewRef.current.youId) {
         lastOwnBurnAt.current = Date.now();
+      }
+      if (event.type === "dutchCalled") {
+        const viewer = viewRef.current;
+        const caller = viewer.players.find(
+          (player) => player.id === event.playerId,
+        );
+        announcementId.current += 1;
+        setEventAnnouncement({
+          id: announcementId.current,
+          title: "Dutch Call!",
+          detail:
+            event.playerId === viewer.youId
+              ? "You called Dutch — one card left."
+              : `${caller?.name ?? "A player"} called Dutch — one card left.`,
+        });
+      }
+      if (event.type === "queenSwapped") {
+        // A holder with several queen tokens resolves them one after the
+        // other; re-open the step announcement for each swap.
+        setQueenSwapNonce((nonce) => nonce + 1);
       }
       const message = describeGameEvent(event, viewRef.current);
       if (message === null) return;
@@ -156,9 +186,19 @@ export function GameBoard({
       setFeed([]);
       setToasts([]);
       setRematchPending(false);
+      setEventAnnouncement(null);
+      setQueenSwapNonce(0);
     }
     prevPhase.current = view.phase;
   }, [view.phase]);
+
+  // Event announcements share the table overlay's 2.2 s lifetime; once it is
+  // gone the step-driven announcement (if any) can take over again.
+  useEffect(() => {
+    if (!eventAnnouncement) return;
+    const timer = setTimeout(() => setEventAnnouncement(null), 2_200);
+    return () => clearTimeout(timer);
+  }, [eventAnnouncement]);
 
   /* ------------------------------------------------------------ */
   /* display clock                                                 */
@@ -188,6 +228,24 @@ export function GameBoard({
     view.matchWindow?.rank ?? "-",
     view.matchWindow?.deadlineAt ?? "-",
   ].join("|");
+
+  // The table overlay lives here, not in the keyed GameSurface: the Dutch
+  // Call event arrives in the same update that advances the step, and a
+  // surface remount would unmount its listener before the overlay renders.
+  const stepAnnouncement = tableAnnouncementFor(view);
+  const announcement = eventAnnouncement
+    ? {
+        key: `event-${eventAnnouncement.id}`,
+        title: eventAnnouncement.title,
+        detail: eventAnnouncement.detail,
+      }
+    : stepAnnouncement
+      ? {
+          key: `step-${stepKey}-${queenSwapNonce}`,
+          title: stepAnnouncement.title,
+          detail: stepAnnouncement.detail,
+        }
+      : null;
 
   const myPlayer = view.players.find((player) => player.id === view.youId);
   const selfDisconnected = myPlayer ? !myPlayer.connected : false;
@@ -238,6 +296,13 @@ export function GameBoard({
       {/* Kept outside the keyed GameSurface so event-driven card flights
           survive the step transition that follows the event. */}
       <CardFlightLayer client={client} />
+      {announcement ? (
+        <TableAnnouncement
+          key={announcement.key}
+          title={announcement.title}
+          detail={announcement.detail}
+        />
+      ) : null}
       {view.phase === "over" ? (
         <ResultsScreen
           view={view}
@@ -565,7 +630,6 @@ function GameSurface({
     mine &&
     view.drawnCard !== null &&
     drawnOpen;
-  const announcement = tableAnnouncementFor(view);
 
   return (
     <>
@@ -679,13 +743,6 @@ function GameSurface({
           </section>
         </main>
       </div>
-
-      {announcement ? (
-        <TableAnnouncement
-          title={announcement.title}
-          detail={announcement.detail}
-        />
-      ) : null}
 
       <ActivityDrawer items={feed} />
 

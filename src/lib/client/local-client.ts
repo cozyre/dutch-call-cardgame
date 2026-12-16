@@ -7,11 +7,17 @@ import type {
   GameSettings,
   GameState,
   GameView,
-  PlayerId,
   PlayerState,
 } from "@/game/types";
 import type { SettingsError } from "@/game/difficulty";
 import type { LobbyView } from "@/server/protocol";
+import {
+  createBotMemory,
+  decideBotAction,
+  noteBotAction,
+  resetBotMemory,
+  type BotMemory,
+} from "./bot-policy";
 import type {
   ConnectionStatus,
   GameClient,
@@ -26,9 +32,9 @@ import type {
  * `projectView` — so the whole board is playable in one browser tab.
  *
  * Anti-cheat rules still apply here:
- * - the three simulated opponents act **only** on `projectView(state, bot)`
- *   — they never read the truth state, so a bot can only burn a card it has
- *   legitimately peeked at;
+ * - the simulated opponents act **only** on `projectView(state, bot)` —
+ *   they never read the truth state, so a bot can only burn a card it has
+ *   legitimately seen (its projection or a memory of something it saw);
  * - the UI is served the viewer's projection, exactly like the server does.
  *
  * This is a development harness only — production always uses
@@ -36,21 +42,28 @@ import type {
  */
 
 const SWEEP_INTERVAL_MS = 250;
-/** Practice bots hold off on "No match" so the human can look first. */
-const BOT_MATCH_DECISION_MS = 2_500;
-const DEFAULT_OPPONENTS = ["Maya", "Jonas", "Priya"];
 
-interface BotMemory {
-  id: PlayerId;
-  name: string;
-  /** Step kind this bot last saw, to reset per-batch peek tracking. */
-  lastStepKind: string | null;
-  /** Own-grid slots peeked in the current batch. */
-  peeked: Set<number>;
-  /** Guards against repeating a one-shot action for the same step. */
-  actedStepKey: string | null;
-  /** When this bot first saw the open match window (honest think time). */
-  windowSeenAt: number | null;
+/** Practice tables hold between 3 and 6 seats: you plus 2–5 bots. */
+export const MIN_BOTS = 2;
+export const MAX_BOTS = 5;
+const DEFAULT_BOT_COUNT = 3;
+/** Name pool for practice seats, in join order. */
+const BOT_NAME_POOL = ["Maya", "Jonas", "Priya", "Sanne", "Bram"];
+
+/** The largest bot count the current settings allow (3–6 seats). */
+export function maxBotsForSettings(settings: GameSettings): number {
+  for (let bots = MAX_BOTS; bots >= MIN_BOTS; bots--) {
+    if (
+      validateCustomSettings(
+        settings.cardsPerPlayer,
+        settings.deckCount,
+        bots + 1,
+      ).ok
+    ) {
+      return bots;
+    }
+  }
+  return MIN_BOTS;
 }
 
 type Listener<T> = (value: T) => void;
@@ -60,8 +73,10 @@ export interface LocalGameClientOptions {
   seed?: number;
   /** Clock override for tests; defaults to the real clock. */
   now?: () => number;
-  /** Opponent names (defaults to the design's trio). */
+  /** Opponent name pool (defaults to the design's trio plus two seats). */
   opponents?: string[];
+  /** Initial number of bots (defaults to 3). */
+  botCount?: number;
   /**
    * `resumeRoom` starts a fresh game immediately (the one-URL dev harness:
    * open `/room/DEV01?local=1` and you are at the table). Default true.
@@ -79,7 +94,8 @@ export class LocalGameClient implements GameClient {
   private readonly settingsErrorListeners = new Set<Listener<SettingsError[]>>();
   private readonly statusListeners = new Set<Listener<ConnectionStatus>>();
 
-  private readonly bots: BotMemory[];
+  private bots: BotMemory[];
+  private readonly botPool: string[];
   private readonly autoStart: boolean;
   private readonly autoPlay: boolean;
   private readonly clock: () => number;
@@ -99,15 +115,12 @@ export class LocalGameClient implements GameClient {
     this.autoStart = options.autoStart ?? true;
     this.autoPlay = options.autoPlay ?? true;
     this.nextSeed = options.seed ?? (Date.now() & 0x7fffffff);
-    const names = options.opponents ?? DEFAULT_OPPONENTS;
-    this.bots = names.map((name, index) => ({
-      id: `bot-${index}`,
-      name,
-      lastStepKind: null,
-      peeked: new Set<number>(),
-      actedStepKey: null,
-      windowSeenAt: null,
-    }));
+    const pool = options.opponents ?? BOT_NAME_POOL;
+    this.botPool = Array.from({ length: MAX_BOTS }, (_, index) =>
+      pool[index] ?? BOT_NAME_POOL[index] ?? `Bot ${index + 1}`,
+    );
+    const initialCount = clampBotCount(options.botCount ?? DEFAULT_BOT_COUNT);
+    this.bots = this.buildBots(initialCount);
   }
 
   /* ---------------------------------------------------------------- */
@@ -195,6 +208,63 @@ export class LocalGameClient implements GameClient {
     }
     this.state = { ...state, settings };
     this.broadcastLobby();
+  }
+
+  /**
+   * Practice only: add or remove bots in the lobby. The table must stay
+   * inside the game's 3–6 seat restriction, and the current settings must
+   * still leave enough centre-pile cards for every seat.
+   */
+  setBotCount(count: number): void {
+    const state = this.state;
+    if (!state || state.phase !== "lobby") {
+      this.pushError({
+        code: "WRONG_PHASE",
+        message: "Bots can only be changed in the lobby.",
+      });
+      return;
+    }
+    if (!Number.isInteger(count) || count < MIN_BOTS || count > MAX_BOTS) {
+      this.pushError({
+        code: "NOT_ALLOWED",
+        message: `A practice table needs ${MIN_BOTS} to ${MAX_BOTS} bots.`,
+      });
+      return;
+    }
+    if (count === this.bots.length) return;
+
+    const validation = validateCustomSettings(
+      state.settings.cardsPerPlayer,
+      state.settings.deckCount,
+      count + 1,
+    );
+    if (!validation.ok) {
+      for (const listener of this.settingsErrorListeners) listener(validation.errors);
+      return;
+    }
+
+    this.bots = this.buildBots(count);
+    const you = state.players.find((player) => player.id === "you");
+    if (!you) return;
+    const players: PlayerState[] = [
+      { ...you, seat: 0, isHost: true },
+      ...this.bots.map((bot, index) => ({
+        id: bot.id,
+        name: bot.name,
+        seat: index + 1,
+        isHost: false,
+        connected: true,
+        grid: [],
+        gridVersion: 0,
+        peekTokens: 0,
+        queenTokens: 0,
+        disconnectedAt: null,
+      })),
+    ];
+    this.state = createLobbyState(state.settings, players, this.takeSeed());
+    for (const listener of this.settingsErrorListeners) listener([]);
+    this.broadcastLobby();
+    this.broadcastView();
   }
 
   leaveRoom(): void {
@@ -293,7 +363,7 @@ export class LocalGameClient implements GameClient {
   /* internals — state machine                                         */
   /* ---------------------------------------------------------------- */
 
-  /** Fresh room with the player plus three simulated opponents. */
+  /** Fresh room with the player plus the configured number of bots. */
   private openRoom(code: string, settings: GameSettings | undefined): void {
     const players: PlayerState[] = [
       {
@@ -328,7 +398,7 @@ export class LocalGameClient implements GameClient {
     );
     this.code = code;
     this.seatToken = "local-dev-seat";
-    this.resetBotMemory();
+    this.resetBots();
     this.broadcastLobby();
     this.broadcastView();
   }
@@ -368,12 +438,26 @@ export class LocalGameClient implements GameClient {
   private stepBots(): boolean {
     const state = this.state;
     if (!state || state.phase === "lobby") return false;
+    if (!this.autoPlay) return false;
     const now = this.clock();
     for (const bot of this.bots) {
-      const action = this.botAction(bot, projectView(state, bot.id, now), now);
+      const view = projectView(state, bot.id, now);
+      const action = decideBotAction(bot, view, now);
       if (!action) continue;
       const result = applyAction(state, action, bot.id, { now: this.clock() });
       if (result.ok) {
+        const after = result.state.players.find((player) => player.id === bot.id);
+        if (after) {
+          const correctBurn =
+            action.type === "burn" &&
+            result.events.some(
+              (event) =>
+                event.type === "burned" &&
+                event.playerId === bot.id &&
+                event.correct,
+            );
+          noteBotAction(bot, action, after.gridVersion, correctBurn);
+        }
         this.state = result.state;
         this.emitEvents(result.events);
         return true;
@@ -385,93 +469,17 @@ export class LocalGameClient implements GameClient {
     return false;
   }
 
-  private botAction(bot: BotMemory, view: GameView, now: number): Action | null {
-    if (view.phase !== "playing") return null;
-    if (view.stepKind !== bot.lastStepKind) {
-      bot.lastStepKind = view.stepKind;
-      bot.peeked.clear();
-      bot.actedStepKey = null;
-      bot.windowSeenAt = null;
-    }
-    if (!this.autoPlay) return null;
-
-    const stepKey = `${view.stepKind}|${view.turnPlayerId ?? "-"}|${view.matchWindow?.rank ?? "-"}`;
-    const mine = view.turnPlayerId === view.youId;
-
-    switch (view.stepKind) {
-      case "setupPeek":
-      case "awaitPeek": {
-        if (view.myPeekTokens <= 0) return null;
-        const slot = view.myGrid.find(
-          (entry) => !bot.peeked.has(entry.index),
-        );
-        if (!slot) return null;
-        bot.peeked.add(slot.index);
-        return { type: "peek", cardIndex: slot.index };
-      }
-      case "turnStart": {
-        if (!mine || bot.actedStepKey === stepKey) return null;
-        // Dutch Call is offered before drawing, exactly 1 card left
-        // (plan §12 A6): a bot that can call does, like a real player.
-        if (view.canDutchCall) {
-          bot.actedStepKey = stepKey;
-          return { type: "dutchCall" };
-        }
-        if (!view.canDraw) return null;
-        bot.actedStepKey = stepKey;
-        return { type: "draw" };
-      }
-      case "awaitChoice": {
-        if (!mine || !view.canDiscardDrawn || bot.actedStepKey === stepKey) return null;
-        bot.actedStepKey = stepKey;
-        return { type: "discardDrawn" };
-      }
-      case "matchWindow": {
-        if (!view.matchWindow) return null;
-        // Only a card this bot has actually peeked may be burned — the
-        // projection is all the bot knows. After each burn a fresh view has
-        // a new gridVersion/attempt count, so repeat burns in one window work.
-        const target = view.myGrid.find(
-          (entry) =>
-            entry.revealed !== null &&
-            entry.revealed.rank === view.matchWindow?.rank,
-        );
-        const burnKey = `${stepKey}|burn|${view.myGridVersion}|${view.myMatch?.attempts ?? 0}`;
-        if (target && view.canBurn && bot.actedStepKey !== burnKey) {
-          bot.actedStepKey = burnKey;
-          return {
-            type: "burn",
-            cardIndex: target.index,
-            gridVersion: view.myGridVersion,
-          };
-        }
-        if (!view.canFinishMatching) return null;
-        const doneKey = `${stepKey}|done`;
-        if (bot.actedStepKey === doneKey) return null;
-        // Hold "No match" for a moment so the window never closes before
-        // the human has had a chance to look at their cards.
-        if (bot.windowSeenAt === null) bot.windowSeenAt = now;
-        if (now - bot.windowSeenAt < BOT_MATCH_DECISION_MS) return null;
-        bot.actedStepKey = doneKey;
-        return { type: "finishMatching" };
-      }
-      case "awaitQueenSwap": {
-        if (view.queenResolverId !== view.youId || bot.actedStepKey === stepKey) return null;
-        bot.actedStepKey = stepKey;
-        return { type: "declineQueen" };
-      }
-      default:
-        return null;
-    }
+  private buildBots(count: number): BotMemory[] {
+    return Array.from({ length: count }, (_, index) =>
+      createBotMemory(
+        `bot-${index}`,
+        this.botPool[index] ?? `Bot ${index + 1}`,
+      ),
+    );
   }
 
-  private resetBotMemory(): void {
-    for (const bot of this.bots) {
-      bot.lastStepKind = null;
-      bot.peeked.clear();
-      bot.actedStepKey = null;
-      bot.windowSeenAt = null;
-    }
+  private resetBots(): void {
+    for (const bot of this.bots) resetBotMemory(bot);
   }
 
   /* ---------------------------------------------------------------- */
@@ -576,6 +584,11 @@ export class LocalGameClient implements GameClient {
 
 function normaliseCode(code: string): string {
   return code.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || "LOCAL1";
+}
+
+function clampBotCount(count: number): number {
+  if (!Number.isInteger(count)) return DEFAULT_BOT_COUNT;
+  return Math.min(MAX_BOTS, Math.max(MIN_BOTS, count));
 }
 
 let singleton: LocalGameClient | null = null;

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyTimeout,
   MATCH_WINDOW_MS,
+  MAX_PENALTIES_PER_WINDOW,
   pendingInMatchWindow,
   resolveUnavailableInMatchWindow,
 } from "./engine";
@@ -359,6 +360,44 @@ describe("burning a card that does not match", () => {
       penalty: false,
     });
     expect(third.events[0]).toMatchObject({
+      type: "burned",
+      correct: false,
+      rank: null,
+      penalty: false,
+    });
+  });
+
+  it("stops drawing penalty cards after the secret per-window cap", () => {
+    const pile = Array.from({ length: MAX_PENALTIES_PER_WINDOW + 2 }, (_, index) => {
+      const suits = ["S", "H", "D", "C"] as const;
+      const ranks = ["9", "10", "J", "Q", "K", "A", "3", "5"] as const;
+      return card(ranks[index]!, suits[index % suits.length]!);
+    });
+    let after = makeFixture({
+      grids: [gridOf(card("2", "S"), card("4", "H")), gridOf(card("7", "D"))],
+      drawPile: pile,
+      discardPile: [card("7", "H")],
+      step: { kind: "matchWindow", rank: "7", deadlineAt: START + 30_000 },
+    });
+
+    for (let attempt = 0; attempt < MAX_PENALTIES_PER_WINDOW; attempt++) {
+      after = step(after, { type: "burn", cardIndex: 1 }, "p0");
+    }
+    expect(after.players[0].grid).toHaveLength(2 + MAX_PENALTIES_PER_WINDOW);
+    expect(after.drawPile).toHaveLength(2);
+    expect(after.matchAttempts).toHaveLength(MAX_PENALTIES_PER_WINDOW);
+
+    // The next wrong burns still record and reveal, but draw no penalty.
+    const capped = act(after, burnAction(after, "p0", 1), "p0", START + 10);
+    if (!capped.ok) throw new Error("expected the capped wrong burn to apply");
+    expect(capped.state.players[0].grid).toHaveLength(2 + MAX_PENALTIES_PER_WINDOW);
+    expect(capped.state.drawPile).toHaveLength(2);
+    expect(capped.state.matchAttempts.at(-1)).toMatchObject({
+      playerId: "p0",
+      correct: false,
+      penalty: false,
+    });
+    expect(capped.events[0]).toMatchObject({
       type: "burned",
       correct: false,
       rank: null,

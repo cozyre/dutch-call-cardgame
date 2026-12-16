@@ -175,7 +175,7 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
             Play with bots
           </Button>
           <p className="mt-2 text-caption text-glaze">
-            Practice a full game against three bots.
+            Practice a full game against 2–5 bots.
           </p>
         </div>
 
