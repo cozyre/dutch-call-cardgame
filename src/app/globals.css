@@ -77,6 +77,8 @@
   --animate-wrong-shake: wrong-shake 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-card-flight: card-flight 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-card-flight-arc: card-flight-arc 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-pop-in: pop-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-timer-danger: timer-danger 600ms ease-in-out infinite alternate;
 
   @keyframes card-enter {
     from {
@@ -182,6 +184,32 @@
           calc(-50% + var(--flight-dy, 0px))
         )
         scale(0.96);
+    }
+  }
+
+  @keyframes pop-in {
+    0% {
+      opacity: 0;
+      transform: scale(0.86);
+    }
+    60% {
+      opacity: 1;
+      transform: scale(1.04);
+    }
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @keyframes timer-danger {
+    from {
+      border-color: var(--color-danger);
+      color: var(--color-danger);
+    }
+    to {
+      border-color: var(--color-tile);
+      color: var(--color-tile);
     }
   }
 

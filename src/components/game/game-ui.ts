@@ -541,10 +541,29 @@ export function tableAnnouncementFor(
 ): { title: string; detail: string } | null {
   if (view.phase !== "playing") return null;
   if (view.stepKind === "setupPeek") {
-    return peekAnnouncement(view.myPeekTokens || 1);
+    return {
+      title: "Game on!",
+      detail: peekDetail(view.myPeekTokens || 1),
+    };
   }
   if (view.stepKind === "awaitPeek" && view.myPeekTokens > 0) {
-    return peekAnnouncement(view.myPeekTokens);
+    return { title: "Everyone can peek!", detail: peekDetail(view.myPeekTokens) };
+  }
+  if (view.stepKind === "turnStart" && view.turnPlayerId !== null) {
+    const mine = view.turnPlayerId === view.youId;
+    const turnPlayer = view.players.find(
+      (player) => player.id === view.turnPlayerId,
+    );
+    return {
+      title: turnPlayer ? `${turnPlayer.name}'s turn` : "Next turn",
+      detail: mine
+        ? view.canDutchCall
+          ? "Tap the draw pile — or call Dutch."
+          : "Tap the draw pile to draw."
+        : turnPlayer
+          ? `Wait for ${turnPlayer.name} to draw.`
+          : "Waiting for the next draw.",
+    };
   }
   if (view.stepKind === "awaitQueenSwap") {
     const resolver = view.players.find(
@@ -566,14 +585,10 @@ export function tableAnnouncementFor(
   return null;
 }
 
-function peekAnnouncement(tokens: number): { title: string; detail: string } {
-  return {
-    title: "Everyone can peek!",
-    detail:
-      tokens === 1
-        ? "Peek at 1 card — tap one of yours."
-        : `Peek at ${tokens} cards — tap each one.`,
-  };
+function peekDetail(tokens: number): string {
+  return tokens === 1
+    ? "Peek at 1 card — tap one of yours."
+    : `Peek at ${tokens} cards — tap each one.`;
 }
 
 /** A transient toast row; `count` collapses duplicates within the dedupe window. */

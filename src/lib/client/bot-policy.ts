@@ -32,12 +32,23 @@ export interface BotMemory {
 }
 
 export interface BotPolicyOptions {
-  /** How long the bot holds off on "No match" so the human can look first. */
+  /**
+   * How long the bot will hold off on "No match" at most so the human can
+   * look first (only when the bot has not matched anything and the human has
+   * not finished matching yet).
+   */
   matchDecisionMs?: number;
+  /**
+   * Human seats the bot waits for in the match window. Once every listed
+   * seat is in `matchWindow.done`, bots without a match press "No match"
+   * right away instead of holding. When omitted, bots only use the hold
+   * timer.
+   */
+  humanIds?: PlayerId[];
 }
 
-/** Practice bots hold off on "No match" so the human can look first. */
-export const BOT_MATCH_DECISION_MS = 2_500;
+/** Upper bound on a bot's "No match" hold — a bot never sits > 9 s on a window. */
+export const BOT_MATCH_DECISION_MS = 9_000;
 
 export function createBotMemory(id: PlayerId, name: string): BotMemory {
   return {
@@ -148,11 +159,21 @@ export function decideBotAction(
       if (!view.canFinishMatching) return null;
       const doneKey = `${stepKey}|done`;
       if (memory.actedStepKey === doneKey) return null;
-      // Hold "No match" for a moment so the window never closes before the
-      // human has had a chance to look at their cards.
+      // Once this bot has thrown in a match, there is nothing left to
+      // consider: it presses "No match" immediately instead of sitting on
+      // the window. Bots that matched nothing still hold for a moment so the
+      // window never closes before the human has had a chance to look.
+      if ((view.myMatch?.correct ?? 0) > 0) {
+        memory.actedStepKey = doneKey;
+        return { type: "finishMatching" };
+      }
       if (memory.windowSeenAt === null) memory.windowSeenAt = now;
+      const humans = options.humanIds ?? [];
+      const humansDone =
+        humans.length > 0 &&
+        humans.every((id) => view.matchWindow?.done.includes(id) ?? false);
       const wait = options.matchDecisionMs ?? BOT_MATCH_DECISION_MS;
-      if (now - memory.windowSeenAt < wait) return null;
+      if (!humansDone && now - memory.windowSeenAt < wait) return null;
       memory.actedStepKey = doneKey;
       return { type: "finishMatching" };
     }

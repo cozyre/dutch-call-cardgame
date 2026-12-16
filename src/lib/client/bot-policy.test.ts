@@ -83,6 +83,57 @@ describe("practice bot policy", () => {
     expect(bot.known.size).toBe(0);
   });
 
+  it("presses No match immediately after it burned a match", () => {
+    const bot = createBotMemory("p0", "Maya");
+    const state = makeFixture({
+      grids: [[card("7", "S"), card("2", "H")], [card("5", "D")]],
+      step: {
+        kind: "matchWindow",
+        rank: "7",
+        deadlineAt: START + 60_000,
+      },
+      discardPile: [card("7", "H")],
+      matchAttempts: [
+        { playerId: "p0", cardIndex: 0, correct: true, penalty: false },
+      ],
+    });
+    const view = projectView(state, "p0", START);
+    expect(view.myMatch?.correct).toBe(1);
+    // Same `now` as the window opened: no think time after a burn.
+    expect(decideBotAction(bot, view, START)).toEqual({
+      type: "finishMatching",
+    });
+  });
+
+  it("still holds No match for a bounded moment when it matched nothing", () => {
+    const bot = createBotMemory("p0", "Maya");
+    const view = windowView({ now: START });
+    expect(decideBotAction(bot, view, START)).toBeNull();
+    expect(decideBotAction(bot, view, START + 2_000)).toBeNull();
+    expect(decideBotAction(bot, view, START + 9_000)).toEqual({
+      type: "finishMatching",
+    });
+  });
+
+  it("stops holding as soon as the human seat is done matching", () => {
+    const bot = createBotMemory("p0", "Maya");
+    const state = makeFixture({
+      grids: [[card("7", "S"), card("2", "H")], [card("5", "D")]],
+      step: {
+        kind: "matchWindow",
+        rank: "7",
+        deadlineAt: START + 60_000,
+      },
+      discardPile: [card("7", "H")],
+      matchDoneBy: ["p1"],
+    });
+    const view = projectView(state, "p0", START);
+    expect(decideBotAction(bot, view, START)).toBeNull();
+    expect(
+      decideBotAction(bot, view, START + 500, { humanIds: ["p1"] }),
+    ).toEqual({ type: "finishMatching" });
+  });
+
   it("shifts remembered slots after its own correct burn", () => {
     const bot = createBotMemory("p0", "Maya");
     bot.known = new Map([

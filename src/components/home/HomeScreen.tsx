@@ -164,10 +164,11 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
             </p>
           ) : null}
 
-          {/* Practice (plan §13 exception): the in-process bot table — a
-              quiet entry, never a second primary action. */}
+          {/* Practice (plan §13 exception): the in-process bot table. Styled
+              like the other Home actions (secondary outline) so it reads as a
+              real button without becoming a second orange primary action. */}
           <Button
-            variant="ghost"
+            variant="secondary"
             fullWidth
             className="md:mt-3"
             onClick={() => router.push("/practice")}

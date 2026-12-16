@@ -13,8 +13,8 @@ Running document for every change after the v1 baseline. The architecture contra
 
 ## Verified baseline
 
-- **Stage:** v1.1 shipped (Phases 0–7 complete) + board overlay/card-flight follow-up + practice upgrade/table copy (2026-12-16).
-- **Tests:** 291 vitest cases pass across 18 files.
+- **Stage:** v1.1 shipped (Phases 0–7 complete) + board overlay/card-flight follow-up + practice upgrade/table copy (2026-12-16) + bot pace/announcement/timer follow-up (2026-12-17).
+- **Tests:** 295 vitest cases pass across 18 files.
 - **Checks:** `npm run lint` clean · `npx tsc --noEmit` clean · `npm run build` clean · `npm run bench` (1000 games, 0 invariant violations) clean · `npm run sim` (5/5 games, 0 leaks) clean.
 - **Uncommitted state:** working tree sits on top of `2dc82eb phase 5 complete` and contains the Phase 6 polish + Phase 7 patch + the 2026-12-16 practice/copy changes; preserve all of it when committing.
 
@@ -22,10 +22,22 @@ Running document for every change after the v1 baseline. The architecture contra
 
 ## Change log
 
+### 2026-12-17 — bots act via the sweeper, game-start/turn-start overlays, centered seconds timer
+
+- **Bots think promptly in practice/local mode:** `LocalGameClient.sweep()` now calls `runBots()` on every tick (and broadcasts only when a timeout, reveal expiry or bot action changed state), so a held bot decision lands on its own instead of waiting for a human action or the full step deadline (previously the 20 s match window could sit untouched). `BotPolicyOptions` gained `humanIds`; bots that matched nothing hold "No match" until every listed human seat is in `matchWindow.done`, capped at `BOT_MATCH_DECISION_MS = 9_000` (was 2.5 s and unticketed). `LocalGameClient` passes `humanIds: ["you"]`. `bot-policy.test.ts` updated; `local-client.test.ts` gained a test that a plain `sweep()` after the hold marks all bots done in an open match window.
+- **Table announcement overrides + pop-in:** `tableAnnouncementFor` now shows `"Game on!"` + the peek instruction at `setupPeek` and announces `turnStart` for all players as `"<player_name>'s turn"` (detail: `Tap the draw pile — or call Dutch.` when `canDutchCall`, else `Tap the draw pile to draw.` for your own turn; `Wait for <name> to draw.` for others); peek and queen-swap copy unchanged. `globals.css` adds `--animate-pop-in` (`pop-in` 320 ms, 0.86 → 1.04 → 1) and `TableAnnouncement` uses it on the band (replacing the card-enter/card-zoom pair). `game-ui.test.ts` updated.
+- **Header timer:** `GameHeader` now takes `now` instead of the formatted `clock`; it centers a larger seconds-only countdown (`secondsLeft`, `text-h2` mobile / `text-h1` desktop in an orange border pill) with the step headline as a small caption underneath (`text-caption` / `text-label`), and switches to `animate-timer-danger` (color/border flash between red and tile) when ≤ 5 s remain. With no live deadline the headline is centered alone as before. `GameBoard` no longer computes the old `m:ss` header clock; result: no more "Match window" dominating the top bar. Header height is `h-14 md:h-16`.
+- **In-game How to play trigger moved:** `GameMenu` no longer holds a How to play button/dialog state. `HowToPlayButton` gained a `circle` appearance (48 px, raised fill + glaze border, matches the menu circle); `GameHeader` renders `<HowToPlayButton appearance="circle" iconOnly />` — on mobile it sits at the right edge of the top bar, on `md+` it sits immediately right of the menu circle (balanced by a 104 px right spacer so the centered timer stays centered). Same shared `HowToPlayDialog`; focus returns to the header trigger.
+- **Verified:** 295 vitest cases (18 files); `npm run lint`, `npx tsc --noEmit`, `npm run build`, `npm run bench` (1000 games, 0 violations), `npm run sim` (5/5, 0 leaks) clean. Practice flow backfilled in `AGENTS.md` and this baseline.
+
+### 2026-12-16 — Home "Play with bots" button styled like the other actions
+
+- `src/components/home/HomeScreen.tsx`: the Home practice entry switched from the text-only `ghost` variant to the `secondary` outlined pill (same 52 px/full-width button chrome as Join game), keeping it distinct from the orange Create game primary and keeping the "Practice a full game against 2–5 bots." caption.
+
 ### 2026-12-16 — practice bot count + memory, table announcements, penalty cap, results header
 
 **Practice bot mode**
-- `src/lib/client/bot-policy.ts` (new) owns the bots' decision policy: peeks unremembered slots first, draws/discards, Dutch Calls, burns from `known` (a `Map<slot, Rank>` filled from setup peeks, Jack peeks and private wrong-match reveals), holds "No match" for 2.5 s, declines queen swaps. Memory is reconciled against `myGridVersion` (cleared when the grid changed in a way the bot cannot model, e.g. someone else's queen swap), shifted after a correct burn and slot-deleted after `swapDrawn`. Bots still act only on `projectView(state, bot.id, now)`.
+- `src/lib/client/bot-policy.ts` (new) owns the bots' decision policy: peeks unremembered slots first, draws/discards, Dutch Calls, burns from `known` (a `Map<slot, Rank>` filled from setup peeks, Jack peeks and private wrong-match reveals), presses "No match" **immediately** once it has burned a match in the window (a bot that matched nothing still holds 2.5 s so the window never closes before the human looks), declines queen swaps. Memory is reconciled against `myGridVersion` (cleared when the grid changed in a way the bot cannot model, e.g. someone else's queen swap), shifted after a correct burn and slot-deleted after `swapDrawn`. Bots still act only on `projectView(state, bot.id, now)`.
 - `LocalGameClient`: `bots` is now mutable; new `botCount` option (default 3), exported `MIN_BOTS = 2` / `MAX_BOTS = 5` / `maxBotsForSettings(settings)`, and a practice-only `setBotCount(count)` that rebuilds the lobby roster and refuses counts the current cards/decks cannot seat (routes through `onSettingsError`, no silent settings change). `GameClient` gained the optional `setBotCount?()` method (network client does not implement it).
 - UI: `PracticePanel` gained a −/+ bot stepper wired from `RoomView`; `PlayerList` takes `practice` and stops rendering empty waiting seats; Home's ghost caption now says 2–5 bots.
 
@@ -43,7 +55,7 @@ Running document for every change after the v1 baseline. The architecture contra
 - Wrong-burn toast with no penalty: `… burned the wrong card — no penalty card` (covers both the empty pile and the new cap).
 
 **Tests**
-- `bot-policy.test.ts` (new): burns after the reveal window closes, forgets on an unexpected grid version, shifts slots after a correct burn, resets per deal.
+- `bot-policy.test.ts` (new): burns after the reveal window closes, presses No match immediately after a successful burn (and still holds 2.5 s when it matched nothing), forgets on an unexpected grid version, shifts slots after a correct burn, resets per deal.
 - `practice-client.test.ts`: add/remove bots within 3–6 seats and refusal outside it; settings-constrained cap refusal. `engine.test.ts`: the 6-penalty cap leaves the pile untouched and reports `penalty: false`. `game-ui.test.ts`: named swap copy and the peek-count copy.
 
 **How to test personally:** `/practice` → use the bot stepper (−/+ between 2 and 5) → Start game; peek as usual and watch bots burn cards they peeked earlier; trigger a Jack to see "Everyone can peek!" with the count; discard a Queen to see "<name> calls swap!"; call Dutch to see the "Dutch Call!" band; end a round to check the `Final standings` header.
@@ -94,7 +106,7 @@ Direct card-tap play, unlimited repeat match attempts, No match progress, toasts
 1. **Rules defaults implemented:** empty center pile wrong guess → `penalty: false` (no penalty card); at most 6 penalty cards per player per match window (secret cap; further wrong guesses still reveal privately with `penalty: false`), so `matchAttempts` can still exceed the grid's 20-card deal length but growth is bounded; drawn-card swap is two-step (select hand card → "Swap with this card") rather than instant; queen swap uses a compact confirm bar ("Swap cards" / "Skip") rather than auto-commit on the second pick; the UI scrolls >20-card grids / the mobile queen picker rather than clipping.
 2. **Layout reference:** the UNO Online reference and a matching Figma frame were inaccessible in this environment; the table-centric composition is structural (no sidebar, essentials only) rather than an exact frame match. Desktop activity drawer is deliberately `lg` (≥1024) so it cannot overlap the hand at tablet widths. Product sign-off against a reference/PNG export is still needed.
 3. **Table overlay timing:** 2.2 s auto-dismiss, first `pointerdown`/`keydown` dismisses without blocking the tap; shown at `setupPeek` and `awaitPeek` whenever the viewer has tokens (peek count always in the copy), at `awaitQueenSwap` for everyone with the resolver named, and on the `dutchCalled` event ("Dutch Call!"). Rendered by `GameBoard`, not the keyed `GameSurface`.
-4. **Practice bot strength:** bots now remember every card they legitimately saw (setup/Jack/private wrong-match reveals) and burn it after the reveal window, so matches actually happen; they still always discard the drawn card, decline queen swaps and hold "No match" 2.5 s. Difficulty is intentionally gentle (they are a practice partner, not a solver) — raise it only with product sign-off.
+4. **Practice bot strength:** bots now remember every card they legitimately saw (setup/Jack/private wrong-match reveals) and burn it after the reveal window, so matches actually happen; after a successful burn they press "No match" immediately; they still always discard the drawn card, decline queen swaps, and hold "No match" 2.5 s only when they matched nothing. Difficulty is intentionally gentle (they are a practice partner, not a solver) — raise it only with product sign-off.
 5. **`STALE_VIEW` noise suppression:** a `STALE_VIEW` within 2 s of the viewer's own burn is suppressed as UI noise (pending lock still clears); relies on client/server clocks being close for that window.
 6. **Deploy compatibility:** action/event renames (`finishMatching`, `matchDone`, `gridVersion`) are breaking; frontend + game server must deploy together.
 7. **Verification still manual:** no browser automation was available, so 360×640–430×932 one-screen fit, keyboard/focus return, reduced-motion and animation timing were not screenshot-verified; smoke-test in a browser. Sound remains out of scope.

@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import { cn } from "@/lib/format";
 import { HowToPlayDialog } from "./HowToPlayDialog";
 
-type HelpAppearance = "link" | "ghost";
+type HelpAppearance = "link" | "ghost" | "circle";
 
 interface HowToPlayButtonProps {
   appearance?: HelpAppearance;
@@ -14,8 +14,11 @@ interface HowToPlayButtonProps {
 }
 
 const APPEARANCES: Record<HelpAppearance, string> = {
-  link: "justify-start px-0 text-glaze hover:text-tile",
-  ghost: "px-4 text-glaze hover:bg-tile/5 hover:text-tile",
+  link: "h-[52px] justify-start px-0 text-body font-medium text-glaze hover:text-tile",
+  ghost:
+    "h-[52px] px-4 text-body font-medium text-glaze hover:bg-tile/5 hover:text-tile",
+  circle:
+    "h-12 w-12 border border-glaze/30 bg-raised text-tile hover:bg-tile/5",
 };
 
 /**
@@ -57,7 +60,7 @@ export function HowToPlayButton({
         aria-label={iconOnly ? "How to play" : undefined}
         onClick={openDialog}
         className={cn(
-          "inline-flex h-[52px] shrink-0 items-center justify-center gap-2 rounded-pill text-body font-medium",
+          "inline-flex shrink-0 items-center justify-center gap-2 rounded-pill",
           "transition-colors duration-150",
           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oranje",
           APPEARANCES[appearance],

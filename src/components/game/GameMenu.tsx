@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { HowToPlayDialog } from "@/components/help/HowToPlayDialog";
 import type { ToastItem } from "./game-ui";
 import { ActivityList } from "./ActivityDrawer";
 import { ChipButton } from "./ChipButton";
@@ -18,8 +17,10 @@ interface GameMenuProps {
 /**
  * The single secondary-information surface for the table header. It holds
  * the room code + invite copy (or the practice label), the settings line,
- * How to play, the activity log, and Leave room behind an inline confirm.
- * A native <dialog> provides focus trapping, Escape and backdrop semantics.
+ * the activity log, and Leave room behind an inline confirm. (How to play
+ * lives in the header, next to the menu on desktop and at the right edge on
+ * mobile.) A native <dialog> provides focus trapping, Escape and backdrop
+ * semantics.
  */
 export function GameMenu({
   code,
@@ -29,7 +30,6 @@ export function GameMenu({
   onLeave,
 }: GameMenuProps) {
   const [open, setOpen] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
   const [confirmingLeave, setConfirmingLeave] = useState(false);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const [failedUrl, setFailedUrl] = useState("");
@@ -61,16 +61,6 @@ export function GameMenu({
 
   function closeMenu() {
     setOpen(false);
-    window.requestAnimationFrame(() => triggerRef.current?.focus());
-  }
-
-  function openHelp() {
-    setOpen(false);
-    setHelpOpen(true);
-  }
-
-  function closeHelp() {
-    setHelpOpen(false);
     window.requestAnimationFrame(() => triggerRef.current?.focus());
   }
 
@@ -180,12 +170,6 @@ export function GameMenu({
 
               <div className="my-4 h-px bg-glaze/20" />
 
-              <Button variant="secondary" fullWidth onClick={openHelp}>
-                How to play
-              </Button>
-
-              <div className="my-4 h-px bg-glaze/20" />
-
               <section aria-label="Activity log">
                 <h3 className="text-label font-semibold text-tile">Activity</h3>
                 <ActivityList
@@ -233,8 +217,6 @@ export function GameMenu({
           </div>
         </dialog>
       ) : null}
-
-      {helpOpen ? <HowToPlayDialog onClose={closeHelp} /> : null}
     </>
   );
 }

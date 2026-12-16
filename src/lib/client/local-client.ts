@@ -42,6 +42,8 @@ import type {
  */
 
 const SWEEP_INTERVAL_MS = 250;
+/** The human seat id in this client; bots never wait past their hold on it. */
+const HUMAN_ID = "you";
 
 /** Practice tables hold between 3 and 6 seats: you plus 2–5 bots. */
 export const MIN_BOTS = 2;
@@ -426,12 +428,13 @@ export class LocalGameClient implements GameClient {
    * made against `projectView(state, botId, now)` — the bot never touches
    * the truth state.
    */
-  private runBots(): void {
+  private runBots(): boolean {
+    let acted = false;
     let guard = 0;
     for (;;) {
-      if (guard++ > 64) return; // never loop forever on a stuck step
-      const acted = this.stepBots();
-      if (!acted) return;
+      if (guard++ > 64) return acted; // never loop forever on a stuck step
+      if (!this.stepBots()) return acted;
+      acted = true;
     }
   }
 
@@ -442,7 +445,9 @@ export class LocalGameClient implements GameClient {
     const now = this.clock();
     for (const bot of this.bots) {
       const view = projectView(state, bot.id, now);
-      const action = decideBotAction(bot, view, now);
+      const action = decideBotAction(bot, view, now, {
+        humanIds: [HUMAN_ID],
+      });
       if (!action) continue;
       const result = applyAction(state, action, bot.id, { now: this.clock() });
       if (result.ok) {
@@ -495,21 +500,27 @@ export class LocalGameClient implements GameClient {
     const state = this.state;
     if (!state || state.phase !== "playing") return;
     const now = this.clock();
+    let changed = false;
 
     const timedOut = applyTimeout(state, now);
     if (timedOut && timedOut.ok) {
       this.state = timedOut.state;
       this.emitEvents(timedOut.events);
-      this.runBots();
-      this.broadcastView();
-      return;
+      changed = true;
+    } else {
+      const expired = state.reveals.some((reveal) => reveal.until <= now);
+      if (expired) {
+        this.state = pruneExpiredReveals(state, now);
+        changed = true;
+      }
     }
 
-    const expired = state.reveals.some((reveal) => reveal.until <= now);
-    if (expired) {
-      this.state = pruneExpiredReveals(state, now);
-      this.broadcastView();
-    }
+    // Tick the bots too: a held bot decision (the match window's short
+    // "No match" wait) lands here without waiting for a human action or the
+    // full step deadline.
+    if (this.runBots()) changed = true;
+
+    if (changed) this.broadcastView();
   }
 
   /* ---------------------------------------------------------------- */

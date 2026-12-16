@@ -517,19 +517,46 @@ describe("Phase 7 repeat-match copy and helpers", () => {
     expect(capped[1].message).toBe("Another");
   });
 
-  it("triggers the peek announcement at setup and at a peek phase with tokens", () => {
+  it("announces game start, peeks, turns and swaps", () => {
     expect(
       tableAnnouncementFor(
         viewFor({ step: { kind: "setupPeek", deadlineAt: START + 30_000 } }),
       ),
-    ).toEqual({ title: "Everyone can peek!", detail: "Peek at 1 card — tap one of yours." });
-    expect(tableAnnouncementFor(viewFor({}))).toBeNull();
+    ).toEqual({ title: "Game on!", detail: "Peek at 1 card — tap one of yours." });
+    expect(
+      tableAnnouncementFor(
+        viewFor({
+          step: { kind: "matchWindow", rank: "4", deadlineAt: START + 30_000 },
+        }),
+      ),
+    ).toBeNull();
+    // The opening turnStart (turnIndex 0 is p0, the viewer).
+    expect(
+      tableAnnouncementFor(viewFor({ step: { kind: "turnStart" } })),
+    ).toEqual({
+      title: "Player 1's turn",
+      detail: "Tap the draw pile to draw.",
+    });
+    expect(
+      tableAnnouncementFor(
+        viewFor({
+          step: { kind: "turnStart" },
+          turnIndex: 1,
+        }),
+      ),
+    ).toEqual({
+      title: "Player 2's turn",
+      detail: "Wait for Player 2 to draw.",
+    });
     const awaiting = makeFixture({
       grids: [[card("5", "S")], [card("6", "H")]],
       step: { kind: "awaitPeek", deadlineAt: START + 30_000 },
       peekTokens: [1, 0],
     });
-    expect(tableAnnouncementFor(projectView(awaiting, "p0", START))).not.toBeNull();
+    expect(tableAnnouncementFor(projectView(awaiting, "p0", START))).toEqual({
+      title: "Everyone can peek!",
+      detail: "Peek at 1 card — tap one of yours.",
+    });
     expect(
       tableAnnouncementFor(
         projectView(

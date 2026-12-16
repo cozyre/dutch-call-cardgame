@@ -1,53 +1,81 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { HowToPlayButton } from "@/components/help/HowToPlayButton";
 import { cn } from "@/lib/format";
-import { boardHeadline } from "./game-ui";
+import { boardHeadline, secondsLeft } from "./game-ui";
 import type { GameView } from "@/game/types";
 
 interface GameHeaderProps {
   view: GameView;
-  /** Remaining server-window time, already offset-corrected, or null. */
-  clock: string | null;
+  /** Offset-corrected display clock. */
+  now: number;
   /** The shared GameMenu trigger (room info, help, activity, leave). */
   menu: ReactNode;
 }
 
 /**
- * The compact table header, on mobile and desktop alike: menu button,
- * step headline, and the countdown pill. Secondary information (room code,
- * settings, help, activity, leave) lives in the menu; the old 360 px desktop
- * sidebar is gone.
+ * The compact table header, on mobile and desktop alike: the menu button on
+ * the left and the server deadline centered in the bar as a large
+ * seconds-only countdown (flashing red for the last 5 s), with the step
+ * headline as a small caption underneath. When no deadline is live the
+ * headline sits centered on its own. Secondary information (room code,
+ * settings, help, activity, leave) lives in the menu.
  */
-export function GameHeader({ view, clock, menu }: GameHeaderProps) {
+export function GameHeader({ view, now, menu }: GameHeaderProps) {
   const headline = boardHeadline(view);
   const mine = view.turnPlayerId === view.youId && view.phase === "playing";
+  const seconds =
+    view.deadlineAt !== null && view.deadlineAt > now
+      ? secondsLeft(view.deadlineAt, now)
+      : null;
+  const urgent = seconds !== null && seconds <= 5;
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 md:h-14">
-      <div className="shrink-0">{menu}</div>
-      <div className="flex min-w-0 flex-1 justify-center px-1 text-center">
-        <h1
-          className={cn(
-            "truncate text-label font-semibold md:text-h2",
-            mine ? "text-oranje" : "text-tile",
-          )}
-        >
-          {headline}
-        </h1>
-      </div>
-      <div className="flex min-w-12 shrink-0 items-center justify-end">
-        {clock ? (
-          <span
-            aria-label={`Time remaining ${clock}`}
-            className="inline-flex h-12 min-w-12 items-center justify-center rounded-pill border-2 border-oranje px-2.5 text-label font-semibold text-tile"
-          >
-            {clock}
-          </span>
+    <header className="flex h-14 shrink-0 items-center gap-2 md:h-16">
+      <div className="order-1 shrink-0">{menu}</div>
+      <div className="order-2 flex min-w-0 flex-1 justify-center px-1 text-center md:order-3">
+        {seconds !== null ? (
+          <div className="flex min-w-0 flex-col items-center">
+            <span
+              aria-label={`${seconds} seconds remaining`}
+              className={cn(
+                "inline-flex h-9 min-w-12 items-center justify-center rounded-pill border-2 px-3 text-h2 leading-none font-bold tabular-nums md:h-11 md:min-w-14 md:text-h1",
+                urgent
+                  ? "animate-timer-danger border-danger text-danger"
+                  : "border-oranje text-tile",
+              )}
+            >
+              {seconds}
+            </span>
+            <h1
+              className={cn(
+                "mt-0.5 max-w-[60vw] truncate text-caption md:text-label",
+                mine ? "text-oranje" : "text-glaze",
+              )}
+            >
+              {headline}
+            </h1>
+          </div>
         ) : (
-          <span aria-hidden="true" className="inline-block h-12 min-w-12" />
+          <h1
+            className={cn(
+              "truncate text-label font-semibold md:text-h2",
+              mine ? "text-oranje" : "text-tile",
+            )}
+          >
+            {headline}
+          </h1>
         )}
       </div>
+      {/* Mobile: right side of the bar; desktop: right beside the menu circle. */}
+      <div className="order-3 shrink-0 md:order-2">
+        <HowToPlayButton appearance="circle" iconOnly />
+      </div>
+      <div
+        aria-hidden="true"
+        className="order-4 hidden shrink-0 md:block md:w-[104px]"
+      />
     </header>
   );
 }

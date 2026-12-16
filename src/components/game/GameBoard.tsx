@@ -25,7 +25,6 @@ import {
   describeGameEvent,
   desktopOwnGridSpec,
   eventTone,
-  formatClock,
   isRevealDisplayed,
   isSameSlot,
   matchFeedbackFor,
@@ -211,11 +210,6 @@ export function GameBoard({
   const rawNow = useNow(clockActive);
   const now = rawNow + clockOffset;
 
-  const clock =
-    view.deadlineAt !== null && view.deadlineAt > now
-      ? formatClock(view.deadlineAt - now)
-      : null;
-
   /* ------------------------------------------------------------ */
   /* step identity — resets the inner surface's interaction state   */
   /* ------------------------------------------------------------ */
@@ -318,7 +312,6 @@ export function GameBoard({
           client={client}
           view={view}
           now={now}
-          clock={clock}
           code={code}
           settingsLabel={settingsLabel}
           practice={practice}
@@ -338,7 +331,6 @@ interface GameSurfaceProps {
   client: GameClient;
   view: GameView;
   now: number;
-  clock: string | null;
   code: string;
   settingsLabel: string | null;
   practice: boolean;
@@ -350,7 +342,6 @@ function GameSurface({
   client,
   view,
   now,
-  clock,
   code,
   settingsLabel,
   practice,
@@ -637,7 +628,7 @@ function GameSurface({
         <main className="mx-auto flex min-h-0 w-full max-w-[1200px] flex-1 flex-col px-3 pb-[max(0.375rem,env(safe-area-inset-bottom))] pt-1.5 md:px-8 md:pb-5 md:pt-3">
           <GameHeader
             view={view}
-            clock={clock}
+            now={now}
             menu={
               <GameMenu
                 code={code}

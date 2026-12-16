@@ -302,6 +302,43 @@ describe("LocalGameClient", () => {
     client.disconnect();
   });
 
+  it("lets held bot decisions land from a plain sweeper tick", () => {
+    let now = 1_000_000;
+    const client = new LocalGameClient({ seed: 11, now: () => now });
+    client.connect();
+    void client.resumeRoom("DEV07", "local-dev-seat");
+
+    // Play the human's opening moves until a match window is open.
+    for (let step = 0; step < 60; step++) {
+      const view = client.getCachedView();
+      if (!view || view.stepKind === "matchWindow") break;
+      const mine = view.turnPlayerId === view.youId;
+      if (view.stepKind === "setupPeek" && view.myPeekTokens > 0) {
+        client.send({ type: "peek", cardIndex: 0 });
+      } else if (view.stepKind === "turnStart" && mine && view.canDraw) {
+        client.send({ type: "draw" });
+      } else if (view.stepKind === "awaitChoice" && mine) {
+        client.send({ type: "discardDrawn" });
+      } else {
+        now += 31_000;
+        client.sweep();
+      }
+    }
+
+    const open = client.getCachedView();
+    expect(open?.stepKind).toBe("matchWindow");
+    const bots = (open?.players ?? [])
+      .filter((player) => player.id.startsWith("bot-"))
+      .map((player) => player.id);
+    expect(bots.length).toBeGreaterThan(0);
+    // The human has not pressed No match; let the bots' bounded hold elapse.
+    now += 9_100;
+    client.sweep();
+    const after = client.getCachedView();
+    expect(after?.matchWindow?.done).toEqual(expect.arrayContaining(bots));
+    client.disconnect();
+  });
+
   it("rematch is refused when there is no room at all", () => {
     const now = 5_000_000;
     const client = new LocalGameClient({ seed: 7, now: () => now, autoStart: false });
