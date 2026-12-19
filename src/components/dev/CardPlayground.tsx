@@ -1,10 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { MotionConfig } from "motion/react";
 import { Card } from "@/components/card/Card";
 import { CenterPiles } from "@/components/game/CenterPiles";
 import { ChipButton } from "@/components/game/ChipButton";
+import { CardFlightsLayer, useCardFlights } from "@/components/game/CardFlights";
+import {
+  captureFlightSources,
+  withFocusRect,
+  type FlightSources,
+} from "@/components/game/card-flight-dom";
+import type { FlightRect } from "@/components/game/card-flight-specs";
 import { DrawnCardFocus } from "@/components/game/DrawnCardFocus";
 import { PlayerGrid } from "@/components/game/PlayerGrid";
 import {
@@ -42,19 +49,18 @@ interface MockCard {
   cardId: string;
   rank: Rank;
   suit: Suit;
-}
-
-interface DrawnMock extends MockCard {
   value: number;
 }
 
+type DrawnMock = MockCard;
+
 const STARTING_HAND: MockCard[] = [
-  { cardId: "klab-hand-1", rank: "4", suit: "H" },
-  { cardId: "klab-hand-2", rank: "9", suit: "S" },
-  { cardId: "klab-hand-3", rank: "K", suit: "D" },
-  { cardId: "klab-hand-4", rank: "2", suit: "C" },
-  { cardId: "klab-hand-5", rank: "Q", suit: "H" },
-  { cardId: "klab-hand-6", rank: "7", suit: "S" },
+  { cardId: "klab-hand-1", rank: "4", suit: "H", value: 4 },
+  { cardId: "klab-hand-2", rank: "9", suit: "S", value: 9 },
+  { cardId: "klab-hand-3", rank: "K", suit: "D", value: 13 },
+  { cardId: "klab-hand-4", rank: "2", suit: "C", value: 2 },
+  { cardId: "klab-hand-5", rank: "Q", suit: "H", value: 10 },
+  { cardId: "klab-hand-6", rank: "7", suit: "S", value: 7 },
 ];
 
 const DRAWN_POOL: Omit<DrawnMock, "cardId">[] = [
@@ -162,6 +168,22 @@ export function CardPlayground() {
   // Lock hand selection while the draw flight is still playing.
   const [entering, setEntering] = useState(false);
   const [lastAction, setLastAction] = useState<string | null>(null);
+  const oppSeq = useRef(0);
+
+  // The lab feeds card events to the same Motion flight layer as the real
+  // board (there is no GameClient here; events are pushed from the buttons).
+  const flightSourcesRef = useRef<FlightSources | null>(null);
+  const { flights, landings, dismiss, pushEvent } = useCardFlights(
+    null,
+    "you",
+    flightSourcesRef,
+  );
+  const captureSources = (selectedIndex: number | null) => {
+    flightSourcesRef.current = captureFlightSources("you", selectedIndex);
+  };
+  const handleFocusRect = (rect: FlightRect) => {
+    flightSourcesRef.current = withFocusRect(flightSourcesRef.current, rect);
+  };
 
   const focused = drawn !== null;
   const now = useNow(focused);
@@ -190,7 +212,7 @@ export function CardPlayground() {
       ? Math.min(DRAWN_MS / 1000, secondsLeft(deadlineAt, now))
       : null;
 
-  const closeFocus = (message: string) => {
+  const closeFocus = (message: string | null) => {
     setDrawn(null);
     setSelectedIndex(null);
     setDeadlineAt(null);
@@ -198,8 +220,32 @@ export function CardPlayground() {
     setLastAction(message);
   };
 
+  const discardCard = useCallback(
+    (card: DrawnMock, timedOut: boolean) => {
+      pushEvent({
+        type: "cardDiscarded",
+        playerId: "you",
+        rank: card.rank,
+        suit: card.suit,
+        cardIndex: null,
+      });
+      setDiscardTop(card);
+      setDiscardCount((count) => count + 1);
+      setDrawn(null);
+      setSelectedIndex(null);
+      setDeadlineAt(null);
+      setEntering(false);
+      setLastAction(
+        timedOut
+          ? "Turn timer expired — server auto-discarded the focused card."
+          : `Discarded ${card.rank} of ${card.suit} (${card.value} points).`,
+      );
+    },
+    [pushEvent],
+  );
+
   const onDraw = () => {
-    if (focused || entering || drawCount <= 0) return;
+    if (focused || entering || landings.busy || drawCount <= 0) return;
     const nextSeq = drawSeq + 1;
     const pool = DRAWN_POOL[drawSeq % DRAWN_POOL.length]!;
     setDrawSeq(nextSeq);
@@ -211,55 +257,97 @@ export function CardPlayground() {
     setLastAction(null);
   };
 
-  const finishDiscard = (timedOut = false) => {
-    if (!drawn) return;
-    setDiscardTop(drawn);
+  const onDiscard = () => {
+    if (!drawn || landings.busy) return;
+    captureSources(selectedIndex);
+    discardCard(drawn, false);
+  };
+
+  const onSwap = () => {
+    if (!drawn || selectedIndex === null || !hand[selectedIndex] || landings.busy) {
+      return;
+    }
+    const slot = selectedIndex;
+    const incoming = drawn;
+    const outgoing = hand[selectedIndex]!;
+    captureSources(slot);
+    // Mirrors the server's swapDrawn event: the swapped-out slot card goes
+    // face-up to the discard pile while the drawn card lands face-down.
+    pushEvent({
+      type: "cardDiscarded",
+      playerId: "you",
+      rank: outgoing.rank,
+      suit: outgoing.suit,
+      cardIndex: slot,
+    });
+    setHand((cards) =>
+      cards.map((entry, index) =>
+        index === slot ? { ...incoming } : entry,
+      ),
+    );
+    setDiscardTop(outgoing);
     setDiscardCount((count) => count + 1);
     closeFocus(
-      timedOut
-        ? "Turn timer expired — server auto-discarded the focused card."
-        : `Discarded ${drawn.rank} of ${drawn.suit} (${drawn.value} points).`,
+      `Swapped: drawn card went face down into card ${slot + 1}; ${outgoing.rank} of ${outgoing.suit} went to discard.`,
     );
   };
 
-  const onDiscard = () => finishDiscard(false);
+  const onOpponentDiscard = () => {
+    if (landings.busy) return;
+    oppSeq.current += 1;
+    const card: MockCard = {
+      cardId: `klab-opp-discard-${oppSeq.current}`,
+      rank: "9",
+      suit: "S",
+      value: 9,
+    };
+    pushEvent({
+      type: "cardDiscarded",
+      playerId: "maya",
+      rank: card.rank,
+      suit: card.suit,
+      cardIndex: null,
+    });
+    setDiscardTop(card);
+    setDiscardCount((count) => count + 1);
+    setLastAction("Opponent discard: Maya's drawn card flew to the discard pile.");
+  };
 
-  const onSwap = () => {
-    if (!drawn || selectedIndex === null || !hand[selectedIndex]) return;
-    const slot = selectedIndex;
-    const incoming = drawn;
-    const slotLabel = `card ${slot + 1}`;
-    setHand((cards) =>
-      cards.map((entry, index) =>
-        index === slot
-          ? { cardId: incoming.cardId, rank: incoming.rank, suit: incoming.suit }
-          : entry,
-      ),
+  const onOpponentSwap = () => {
+    if (landings.busy) return;
+    oppSeq.current += 1;
+    const card: MockCard = {
+      cardId: `klab-opp-swap-${oppSeq.current}`,
+      rank: "K",
+      suit: "D",
+      value: 13,
+    };
+    pushEvent({
+      type: "cardDiscarded",
+      playerId: "jo",
+      rank: card.rank,
+      suit: card.suit,
+      cardIndex: 1,
+    });
+    setDiscardTop(card);
+    setDiscardCount((count) => count + 1);
+    setLastAction(
+      "Opponent swap: Jo's slot card flew to discard and a face-down drawn card flew into the slot.",
     );
-    closeFocus(`Swapped: drawn card went face down into ${slotLabel}.`);
   };
 
   // Mock server timeout: when the 30 s window runs out the focused card is
-  // auto-discarded and the focus stage unmounts (even mid-animation).
+  // auto-discarded and the focus stage unmounts (the discard flight still
+  // starts from the last measured focus rect).
   useEffect(() => {
     if (!drawn || deadlineAt === null) return;
     const card = drawn;
     const timer = window.setTimeout(
-      () => {
-        setDiscardTop(card);
-        setDiscardCount((count) => count + 1);
-        setDrawn(null);
-        setSelectedIndex(null);
-        setDeadlineAt(null);
-        setEntering(false);
-        setLastAction(
-          "Turn timer expired — server auto-discarded the focused card.",
-        );
-      },
+      () => discardCard(card, true),
       Math.max(0, deadlineAt - Date.now()),
     );
     return () => window.clearTimeout(timer);
-  }, [drawn, deadlineAt]);
+  }, [drawn, deadlineAt, discardCard]);
 
   const resetTable = () => {
     setHand(STARTING_HAND);
@@ -274,14 +362,14 @@ export function CardPlayground() {
   };
 
   const slotStates: Record<number, "selectable" | "selected"> = {};
-  if (focused && !entering) {
+  if (focused && !entering && !landings.busy) {
     hand.forEach((_, index) => {
       slotStates[index] = index === selectedIndex ? "selected" : "selectable";
     });
   }
 
   const onSlotClick = (index: number) => {
-    if (!focused || entering) return;
+    if (!focused || entering || landings.busy) return;
     setSelectedIndex((current) => (current === index ? null : index));
   };
 
@@ -297,20 +385,36 @@ export function CardPlayground() {
           className="flex shrink-0 flex-wrap items-center gap-2 border-b border-glaze/15 px-3 py-2 md:px-8"
         >
           <p className="mr-auto text-caption font-semibold text-glaze">
-            Card motion lab · Step 1
+            Card motion lab · Step 2
           </p>
           <ChipButton
             variant="primary"
             onClick={onDraw}
-            disabled={focused || drawCount <= 0}
+            disabled={focused || drawCount <= 0 || landings.busy}
             data-testid="draw-focus"
           >
             Draw &amp; focus
           </ChipButton>
           <ChipButton
             variant="secondary"
+            onClick={onOpponentDiscard}
+            disabled={focused || landings.busy}
+            data-testid="opponent-discard"
+          >
+            Opponent discard
+          </ChipButton>
+          <ChipButton
+            variant="secondary"
+            onClick={onOpponentSwap}
+            disabled={focused || landings.busy}
+            data-testid="opponent-swap"
+          >
+            Opponent swap
+          </ChipButton>
+          <ChipButton
+            variant="secondary"
             onClick={resetTable}
-            disabled={focused}
+            disabled={focused || landings.busy}
           >
             Reset table
           </ChipButton>
@@ -381,6 +485,7 @@ export function CardPlayground() {
             {OPPONENTS.map((player, seat) => (
               <div
                 key={player.id}
+                data-seat-player={player.id}
                 className="flex min-w-0 flex-col items-center rounded-panel bg-raised px-1 py-1.5 text-center md:items-start md:p-2.5"
               >
                 <span className="flex h-7 w-7 items-center justify-center rounded-pill bg-delft text-caption font-semibold text-tile md:h-9 md:w-9">
@@ -396,6 +501,8 @@ export function CardPlayground() {
                   {Array.from({ length: 5 }, (_, index) => (
                     <div
                       key={index}
+                      data-card-player={player.id}
+                      data-card-index={index}
                       className="shrink-0"
                       style={{ marginLeft: index === 0 ? 0 : -22 }}
                     >
@@ -419,8 +526,9 @@ export function CardPlayground() {
               view={view}
               desktop={desktop}
               compact={compact}
-              canDraw={!focused && drawCount > 0}
+              canDraw={!focused && drawCount > 0 && !landings.busy}
               onDraw={onDraw}
+              suppressDiscardTop={landings.discard}
             />
           </div>
 
@@ -455,6 +563,7 @@ export function CardPlayground() {
                 onSlotClick={onSlotClick}
                 actionVerb="Select"
                 gap={desktop ? 12 : compact ? 6 : 8}
+                hiddenSlots={landings.ownSlots}
               />
             </div>
           </section>
@@ -471,13 +580,15 @@ export function CardPlayground() {
               value: drawn.value,
             }}
             entering={entering}
-            busy={false}
+            busy={landings.busy}
             onSwap={onSwap}
             onDiscard={onDiscard}
             onEnterSettled={() => setEntering(false)}
+            onFocusRect={handleFocusRect}
           />
         ) : null}
       </div>
+      <CardFlightsLayer flights={flights} onDone={dismiss} />
     </MotionConfig>
   );
 }

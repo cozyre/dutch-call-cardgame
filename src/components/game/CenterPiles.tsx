@@ -14,6 +14,12 @@ interface CenterPilesProps {
   /** The active viewer can tap the draw pile to draw. */
   canDraw: boolean;
   onDraw: () => void;
+  /**
+   * A Motion flight is currently carrying the new top card to the pile;
+   * hide the landing card (keeping its layout box as the flight target)
+   * until the ghost arrives.
+   */
+  suppressDiscardTop?: boolean;
 }
 
 /**
@@ -31,6 +37,7 @@ export function CenterPiles({
   compact,
   canDraw,
   onDraw,
+  suppressDiscardTop = false,
 }: CenterPilesProps) {
   // The center piles read as the same card family as the hand: L on desktop,
   // M on mobile, and S on a short phone so both piles plus their captions
@@ -83,7 +90,10 @@ export function CenterPiles({
           <div
             data-pile="discard"
             key={`discard-${discardTop.cardId}`}
-            className="animate-card-land motion-reduce:animate-none rounded-card"
+            className={cn(
+              "rounded-card",
+              suppressDiscardTop && "opacity-0",
+            )}
           >
             <Card
               cardId={discardTop.cardId}

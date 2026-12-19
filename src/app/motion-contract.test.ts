@@ -73,8 +73,7 @@ describe("motion contract", () => {
   it("never animates or transitions from an inline style object", () => {
     // Motion components legitimately take a `transition` prop (a JS object);
     // only a `style={{ … }}` inline CSS object is forbidden from declaring
-    // animation/transition properties. `animationDelay` is allowed for
-    // CardFlightLayer's ghost-flight stagger.
+    // animation/transition properties.
     for (const file of tsxFiles) {
       const tsx = readFileSync(file, "utf8");
       for (const match of tsx.matchAll(/style=\{\{([\s\S]*?)\}\}/g)) {

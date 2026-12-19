@@ -28,6 +28,11 @@ interface PlayerGridProps {
   enterIndex?: number | null;
   /** The viewer's latest wrong-match slot — brief danger shake ring. */
   wrongIndex?: number | null;
+  /**
+   * Slots whose incoming card is still flying in (swap-drawn); render them
+   * hidden while preserving their layout box as the flight target.
+   */
+  hiddenSlots?: ReadonlySet<number>;
   className?: string;
 }
 
@@ -52,6 +57,7 @@ export function PlayerGrid({
   gap = 12,
   enterIndex = null,
   wrongIndex = null,
+  hiddenSlots,
   className,
 }: PlayerGridProps) {
   const { width, height } = CARD_SIZES[size];
@@ -92,6 +98,7 @@ export function PlayerGrid({
                   : undefined
               }
               wrong={entry.index === wrongIndex}
+              hidden={hiddenSlots?.has(entry.index) ?? false}
               layout
             />
           </div>

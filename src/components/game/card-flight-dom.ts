@@ -1,0 +1,173 @@
+import { CARD_SIZES } from "@/components/card/CardBack";
+import type { FlightAnchor, FlightRect } from "./card-flight-specs";
+
+/** How long a captured pre-action source stays usable by its event. */
+export const FLIGHT_SOURCES_TTL_MS = 2_000;
+
+export interface FlightSources {
+  /** Final settled rect of the viewer's focused drawn card. */
+  focus: FlightRect | null;
+  /** Pre-click rect of the viewer's selected/clicked hand slot. */
+  selectedSlot: FlightRect | null;
+  selectedIndex: number | null;
+  /** When the click-time sources above were captured. */
+  at: number;
+}
+
+/** A stable mutable ref the board/lab writes and the flight layer reads. */
+export interface FlightSourcesRef {
+  current: FlightSources | null;
+}
+
+export function rectOfElement(element: Element | null): FlightRect | null {
+  if (!element) return null;
+  const rect = element.getBoundingClientRect();
+  // Hidden / zero-area elements (e.g. mobile-hidden opponent fans) count as
+  // absent so an anchor can fall back to its seat.
+  if (rect.width <= 0 || rect.height <= 0) return null;
+  return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
+}
+
+function slotSelector(playerId: string, cardIndex: number): string {
+  return `[data-card-player="${playerId}"][data-card-index="${cardIndex}"]`;
+}
+
+/** Pre-click snapshot of the viewer's focus card and chosen hand slot. */
+export function captureFlightSources(
+  youId: string,
+  selectedIndex: number | null,
+): FlightSources {
+  if (typeof document === "undefined") {
+    return { focus: null, selectedSlot: null, selectedIndex, at: 0 };
+  }
+  return {
+    focus: rectOfElement(document.querySelector("[data-focus-card]")),
+    selectedSlot:
+      selectedIndex === null
+        ? null
+        : rectOfElement(document.querySelector(slotSelector(youId, selectedIndex))),
+    selectedIndex,
+    at: Date.now(),
+  };
+}
+
+/**
+ * Keeps the layout-measured focus rect while leaving any click-time slot
+ * snapshot intact. DrawnCardFocus calls this whenever it (re)measures, so an
+ * automatic timeout discard still has a source after the focus stage unmounts.
+ */
+export function withFocusRect(
+  current: FlightSources | null,
+  focus: FlightRect,
+): FlightSources {
+  return {
+    focus,
+    selectedSlot: current?.selectedSlot ?? null,
+    selectedIndex: current?.selectedIndex ?? null,
+    at: current?.at ?? 0,
+  };
+}
+
+/** Convert a seat / own-hand container into a card-sized rect at its centre. */
+function centeredCardRect(element: Element | null): FlightRect | null {
+  if (!element) return null;
+  const rect = element.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return null;
+  const width = CARD_SIZES.M.width;
+  const height = CARD_SIZES.M.height;
+  return {
+    x: rect.left + rect.width / 2 - width / 2,
+    y: rect.top + rect.height / 2 - height / 2,
+    width,
+    height,
+  };
+}
+
+function ownHandRect(): FlightRect | null {
+  if (typeof document === "undefined") return null;
+  return centeredCardRect(
+    document.querySelector("[data-own-hand]") ??
+      document.querySelector("[data-own-hand-section]"),
+  );
+}
+
+function seatRect(playerId: string, youId: string): FlightRect | null {
+  if (playerId === youId) return ownHandRect();
+  if (typeof document === "undefined") return null;
+  return centeredCardRect(
+    document.querySelector(`[data-seat-player="${playerId}"]`),
+  );
+}
+
+function resolveLive(anchor: FlightAnchor, youId: string): FlightRect | null {
+  switch (anchor.kind) {
+    case "pile":
+      return rectOfElement(
+        typeof document === "undefined"
+          ? null
+          : document.querySelector(`[data-pile="${anchor.pile}"]`),
+      );
+    case "focus":
+      return (
+        rectOfElement(
+          typeof document === "undefined"
+            ? null
+            : document.querySelector("[data-focus-card]"),
+        ) ?? ownHandRect()
+      );
+    case "seat":
+      return seatRect(anchor.playerId, youId);
+    case "slot":
+      return (
+        rectOfElement(
+          typeof document === "undefined"
+            ? null
+            : document.querySelector(
+                slotSelector(anchor.playerId, anchor.cardIndex),
+              ),
+        ) ?? seatRect(anchor.playerId, youId)
+      );
+  }
+}
+
+export type AnchorRole = "source" | "destination";
+
+function selectedSlotIsFresh(sources: FlightSources | null): sources is FlightSources {
+  return (
+    sources !== null &&
+    sources.selectedSlot !== null &&
+    sources.at > 0 &&
+    Date.now() - sources.at <= FLIGHT_SOURCES_TTL_MS
+  );
+}
+
+/**
+ * Resolve an anchor to a viewport rect. Click-time snapshots take priority
+ * for the viewer's own focus / selected slot (the new view has already
+ * removed or replaced them); everything else resolves against the live DOM
+ * with the actor's seat / own hand as fallback. Missing pile anchors return
+ * null and the flight is dropped.
+ */
+export function resolveAnchor(
+  anchor: FlightAnchor,
+  role: AnchorRole,
+  youId: string,
+  sources: FlightSources | null,
+  allowSelectedSlot: boolean,
+): FlightRect | null {
+  if (anchor.kind === "focus" && anchor.playerId === youId) {
+    const captured = sources?.focus ?? null;
+    return captured ?? resolveLive(anchor, youId) ?? ownHandRect();
+  }
+  if (
+    allowSelectedSlot &&
+    anchor.kind === "slot" &&
+    role === "source" &&
+    anchor.playerId === youId &&
+    selectedSlotIsFresh(sources) &&
+    sources.selectedIndex === anchor.cardIndex
+  ) {
+    return sources.selectedSlot;
+  }
+  return resolveLive(anchor, youId);
+}

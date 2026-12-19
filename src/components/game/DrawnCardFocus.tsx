@@ -13,6 +13,7 @@ import {
 import type { GameView } from "@/game/types";
 import { ChipButton } from "./ChipButton";
 import { focusGeometry, type FocusGeometry } from "./card-focus-geometry";
+import type { FlightRect } from "./card-flight-specs";
 import { cardName, drawnCardSummary } from "./game-ui";
 
 interface DrawnCardFocusProps {
@@ -27,6 +28,11 @@ interface DrawnCardFocusProps {
   onDiscard: () => void;
   /** Fires once the entrance animation is over (or immediately if settled). */
   onEnterSettled: () => void;
+  /**
+   * Reports the settled card's final rect so a discard triggered by the turn
+   * timeout still has a flight source after the stage unmounts.
+   */
+  onFocusRect?: (rect: FlightRect) => void;
 }
 
 interface StageLayout {
@@ -61,6 +67,7 @@ export function DrawnCardFocus({
   onSwap,
   onDiscard,
   onEnterSettled,
+  onFocusRect,
 }: DrawnCardFocusProps) {
   const reduced = useReducedMotion() === true;
   const [layout, setLayout] = useState<StageLayout | null>(null);
@@ -74,6 +81,10 @@ export function DrawnCardFocus({
 
   const tiltX = useSpring(0, CARD_TILT_SPRING);
   const tiltY = useSpring(0, CARD_TILT_SPRING);
+  const onFocusRectRef = useRef(onFocusRect);
+  useEffect(() => {
+    onFocusRectRef.current = onFocusRect;
+  });
 
   // Measure the free band between the header/turn timer and the hand, plus
   // the draw pile's current centre for the flight start. Runs before paint.
@@ -91,6 +102,12 @@ export function DrawnCardFocus({
         viewportHeight: vh,
         bandTop,
         bandBottom,
+      });
+      onFocusRectRef.current?.({
+        x: geometry.centerX - geometry.width / 2,
+        y: geometry.top,
+        width: geometry.width,
+        height: geometry.height,
       });
       let dx = 0;
       let dy = 0;

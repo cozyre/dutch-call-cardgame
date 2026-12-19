@@ -75,53 +75,11 @@
   --duration-snap: 220ms;
   --duration-move: 260ms;
   --ease-out-snap: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --animate-card-enter: card-enter 240ms var(--ease-out-snap) both;
-  --animate-card-zoom: card-zoom 240ms var(--ease-out-snap) both;
-  --animate-card-land: card-land 180ms var(--ease-out-snap) both;
   --animate-pile-pop: pile-pop 220ms var(--ease-out-snap);
-  --animate-card-reveal: card-reveal 520ms var(--ease-out-snap);
   --animate-penalty: penalty-in 420ms var(--ease-out-snap) both;
   --animate-wrong-shake: wrong-shake 220ms var(--ease-out-snap);
-  --animate-card-flight: card-flight 320ms var(--ease-out-snap) both;
-  --animate-card-flight-arc: card-flight-arc 380ms var(--ease-out-snap) both;
   --animate-pop-in: pop-in 320ms var(--ease-out-snap) both;
   --animate-timer-danger: timer-danger 600ms ease-in-out infinite alternate;
-
-  @keyframes card-enter {
-    from {
-      opacity: 0;
-      transform: translateY(8px) scale(0.96);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
-  }
-
-  @keyframes card-zoom {
-    from {
-      opacity: 0;
-      transform: translateY(10px) scale(0.72);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
-  }
-
-  @keyframes card-land {
-    from {
-      opacity: 0.6;
-      transform: translateY(-8px) scale(0.9);
-    }
-    65% {
-      transform: translateY(0) scale(1.04);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
-  }
 
   @keyframes pile-pop {
     0% {
@@ -132,15 +90,6 @@
     }
     100% {
       transform: scale(1);
-    }
-  }
-
-  @keyframes card-reveal {
-    from {
-      transform: perspective(600px) rotateY(-88deg);
-    }
-    to {
-      transform: perspective(600px) rotateY(0deg);
     }
   }
 
@@ -171,29 +120,6 @@
     }
   }
 
-  @keyframes card-flight {
-    from {
-      opacity: 0.95;
-      transform: translate(-50%, -50%) scale(0.9) rotate(0deg);
-    }
-    78% {
-      opacity: 1;
-      transform: translate(
-          calc(-50% + var(--flight-dx, 0px)),
-          calc(-50% + var(--flight-dy, 0px))
-        )
-        scale(1.06);
-    }
-    to {
-      opacity: 0;
-      transform: translate(
-          calc(-50% + var(--flight-dx, 0px)),
-          calc(-50% + var(--flight-dy, 0px))
-        )
-        scale(0.96);
-    }
-  }
-
   @keyframes pop-in {
     0% {
       opacity: 0;
@@ -217,37 +143,6 @@
     to {
       border-color: var(--color-tile);
       color: var(--color-tile);
-    }
-  }
-
-  @keyframes card-flight-arc {
-    from {
-      opacity: 0.95;
-      transform: translate(-50%, -50%) scale(0.9) rotate(0deg);
-    }
-    45% {
-      opacity: 1;
-      transform: translate(
-          calc(-50% + var(--flight-mid-x, 0px)),
-          calc(-50% + var(--flight-mid-y, 0px))
-        )
-        scale(1.12) rotate(var(--flight-rot, 0deg));
-    }
-    84% {
-      opacity: 1;
-      transform: translate(
-          calc(-50% + var(--flight-dx, 0px)),
-          calc(-50% + var(--flight-dy, 0px))
-        )
-        scale(1) rotate(0deg);
-    }
-    to {
-      opacity: 0;
-      transform: translate(
-          calc(-50% + var(--flight-dx, 0px)),
-          calc(-50% + var(--flight-dy, 0px))
-        )
-        scale(0.96) rotate(0deg);
     }
   }
 }

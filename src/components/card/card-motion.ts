@@ -49,6 +49,18 @@ export const CARD_TILT_SPRING: Transition = {
 /** Max degrees the focused card tilts on desktop. */
 export const CARD_TILT_MAX = 7;
 
+/** Discard / swap / opponent card flights (Phase 8, Step 2). */
+export const CARD_FLIGHT_DURATION_S = 0.46;
+export const CARD_FLIGHT_LIFETIME_MS = 640;
+/** Reduced motion: a short ghost fade instead of a spatial throw. */
+export const CARD_FLIGHT_REDUCED_MS = 220;
+/** Second half of a two-way swap (queen swap / drawn-card swap) starts later. */
+export const CARD_FLIGHT_STAGGER_MS = 60;
+export const CARD_FLIGHT_TRANSITION: Transition = {
+  duration: CARD_FLIGHT_DURATION_S,
+  ease: [0.2, 0.8, 0.2, 1],
+};
+
 /**
  * Fail-safe lifetime for the focus entrance. The spring settles in ~400 ms;
  * this bound guarantees the input lock releases even if a motion completion

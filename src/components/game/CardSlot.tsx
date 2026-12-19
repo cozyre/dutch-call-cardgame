@@ -19,6 +19,8 @@ interface CardSlotProps {
   actionLabel?: string;
   /** This slot was the viewer's latest wrong match — brief danger ring. */
   wrong?: boolean;
+  /** Hide the card while its incoming flight is still on the way. */
+  hidden?: boolean;
   /** Enable Motion layout animation for this card's outer wrapper. */
   layout?: boolean;
 }
@@ -40,6 +42,7 @@ export function CardSlot({
   onClick,
   actionLabel,
   wrong = false,
+  hidden = false,
   layout = false,
 }: CardSlotProps) {
   const interactive = state === "selectable" || state === "selected";
@@ -56,6 +59,7 @@ export function CardSlot({
     state === "danger" && "ring-2 ring-danger ring-offset-2 ring-offset-ink",
     state === "muted" && "opacity-40",
     wrong && "ring-2 ring-danger ring-offset-2 ring-offset-ink",
+    hidden && "pointer-events-none opacity-0",
     interactive &&
       "focus-visible:ring-2 focus-visible:ring-oranje focus-visible:ring-offset-2 focus-visible:ring-offset-ink",
   );

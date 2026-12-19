@@ -7,7 +7,7 @@ import { ChipButton } from "./ChipButton";
 interface StatusStripProps {
   view: GameView;
   queenPicks: Target[];
-  /** An action is in flight; lock the chips until the next view/error. */
+  /** Busy (pending action or card animation) — hold the chips until it clears. */
   pending: boolean;
   onDutchCall: () => void;
   onQueenSwap: () => void;
@@ -56,7 +56,7 @@ export function StatusStrip({
 
       <div className="flex shrink-0 items-center gap-1.5">
         {showDutch ? (
-          <ChipButton variant="accent" onClick={onDutchCall}>
+          <ChipButton variant="accent" onClick={onDutchCall} disabled={pending}>
             Dutch Call
           </ChipButton>
         ) : null}

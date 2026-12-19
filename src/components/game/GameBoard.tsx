@@ -9,6 +9,13 @@ import { cn } from "@/lib/format";
 import { ActivityDrawer } from "./ActivityDrawer";
 import { CenterPiles } from "./CenterPiles";
 import { ConnectionBanner } from "./ConnectionBanner";
+import { CardFlightsLayer, useCardFlights } from "./CardFlights";
+import {
+  captureFlightSources,
+  withFocusRect,
+  type FlightSources,
+} from "./card-flight-dom";
+import type { FlightRect } from "./card-flight-specs";
 import { DrawnCardFocus } from "./DrawnCardFocus";
 import { DutchCallDialog } from "./DutchCallDialog";
 import { GameHeader } from "./GameHeader";
@@ -109,6 +116,32 @@ export function GameBoard({
   });
 
   /* ------------------------------------------------------------ */
+  /* card flights (Phase 8, Step 2)                               */
+  /* ------------------------------------------------------------ */
+
+  // Pre-action source rects (focus card, clicked/selected hand slot) survive
+  // the view update that removes/replaces those DOM nodes; the flight hook
+  // resolves destination anchors after the accompanying view commits.
+  const flightSourcesRef = useRef<FlightSources | null>(null);
+  const { flights, landings, dismiss: dismissFlight } = useCardFlights(
+    client,
+    view.youId,
+    flightSourcesRef,
+  );
+  const captureSources = useCallback(
+    (selectedIndex: number | null) => {
+      flightSourcesRef.current = captureFlightSources(
+        viewRef.current.youId,
+        selectedIndex,
+      );
+    },
+    [],
+  );
+  const handleFocusRect = useCallback((rect: FlightRect) => {
+    flightSourcesRef.current = withFocusRect(flightSourcesRef.current, rect);
+  }, []);
+
+  /* ------------------------------------------------------------ */
   /* action lock + draw-focus stage (Phase 8, Step 1)              */
   /* ------------------------------------------------------------ */
 
@@ -142,20 +175,23 @@ export function GameBoard({
     view.turnPlayerId === view.youId &&
     drawn !== null;
   const focusEntering = focusMode && pendingDrawView !== null;
-  // Inputs stay locked while an action is pending or while the drawn card
-  // is still moving to focus — no double taps mid-animation.
-  const locked = ownPending || (focusMode && pendingDrawView !== null);
+  // Inputs stay locked while an action is pending, while the drawn card is
+  // still moving to focus, or while any card flight is active or queued —
+  // the next operation waits until the animation queue has drained.
+  const locked =
+    ownPending || (focusMode && pendingDrawView !== null) || landings.busy;
 
   // Swap/Discard live here (not in the keyed GameSurface) because the focus
   // stage stays mounted across the surface's step remount. Same server
   // actions and guards as before — the board never decides a rule.
   const sendDrawnAction = (action: Action) => {
-    if (ownPending) return;
+    if (locked) return;
     setPendingView(view);
     client.send(action);
   };
   const onSwapDrawn = () => {
     if (view.selectedIndex === null || !view.canSwapDrawn) return;
+    captureSources(view.selectedIndex);
     sendDrawnAction({
       type: "swapDrawn",
       cardIndex: view.selectedIndex,
@@ -164,6 +200,7 @@ export function GameBoard({
   };
   const onDiscardDrawn = () => {
     if (!view.canDiscardDrawn) return;
+    captureSources(view.selectedIndex);
     sendDrawnAction({ type: "discardDrawn" });
   };
 
@@ -363,12 +400,14 @@ export function GameBoard({
           view={view}
           drawn={drawn}
           entering={focusEntering}
-          busy={ownPending}
+          busy={locked}
           onSwap={onSwapDrawn}
           onDiscard={onDiscardDrawn}
           onEnterSettled={clearPendingDraw}
+          onFocusRect={handleFocusRect}
         />
       ) : null}
+      <CardFlightsLayer flights={flights} onDone={dismissFlight} />
       {view.phase === "over" ? (
         <ResultsScreen
           view={view}
@@ -393,6 +432,9 @@ export function GameBoard({
           pendingView={pendingView}
           setPendingView={setPendingView}
           onDrawSent={() => setPendingDrawView(view)}
+          suppressDiscardTop={landings.discard}
+          hiddenOwnSlots={landings.ownSlots}
+          onCaptureFlightSource={captureSources}
           onLeave={onLeave}
         />
       )}
@@ -420,6 +462,12 @@ interface GameSurfaceProps {
   setPendingView: (view: GameView | null) => void;
   /** Marks that this viewer just sent `draw` so the focus stage animates in. */
   onDrawSent: () => void;
+  /** The discard top is arriving via a Motion flight — keep it hidden. */
+  suppressDiscardTop: boolean;
+  /** Own grid slots whose incoming card is still flying in. */
+  hiddenOwnSlots: ReadonlySet<number>;
+  /** Snapshot the clicked/selected hand slot as a flight source. */
+  onCaptureFlightSource: (selectedIndex: number | null) => void;
   onLeave: () => void;
 }
 
@@ -436,6 +484,9 @@ function GameSurface({
   pendingView,
   setPendingView,
   onDrawSent,
+  suppressDiscardTop,
+  hiddenOwnSlots,
+  onCaptureFlightSource,
   onLeave,
 }: GameSurfaceProps) {
   const [queenPicks, setQueenPicks] = useState<Target[]>([]);
@@ -510,6 +561,11 @@ function GameSurface({
     });
   };
 
+  const onDutchCall = () => {
+    if (locked) return;
+    setDutchConfirm(true);
+  };
+
   const onOwnSlot = (index: number) => {
     switch (view.stepKind) {
       case "setupPeek":
@@ -533,6 +589,7 @@ function GameSurface({
       }
       case "matchWindow": {
         if (!view.canBurn || locked) return;
+        onCaptureFlightSource(index);
         setPendingView(view);
         send({
           type: "burn",
@@ -728,6 +785,7 @@ function GameSurface({
               compact={compact}
               canDraw={view.canDraw && !locked}
               onDraw={onDraw}
+              suppressDiscardTop={suppressDiscardTop}
             />
           </div>
 
@@ -742,14 +800,15 @@ function GameSurface({
                 discardedBy={discardedByName(view)}
                 discardedRank={view.matchWindow.rank}
                 feedback={matchFeedback}
+                pending={locked}
                 onFinishMatching={onFinishMatching}
               />
             ) : focusMode ? null : (
               <StatusStrip
                 view={view}
                 queenPicks={queenPicks}
-                pending={ownPending}
-                onDutchCall={() => setDutchConfirm(true)}
+                pending={locked}
+                onDutchCall={onDutchCall}
                 onQueenSwap={onQueenSwap}
                 onDeclineQueen={onDeclineQueen}
               />
@@ -795,6 +854,7 @@ function GameSurface({
                 gap={desktop ? 12 : compact ? 6 : 8}
                 enterIndex={enterIndex}
                 wrongIndex={wrongSlot?.index ?? null}
+                hiddenSlots={hiddenOwnSlots}
               />
             </div>
           </section>
@@ -811,7 +871,7 @@ function GameSurface({
           onClose={() => setDutchConfirm(false)}
           onConfirm={() => {
             setDutchConfirm(false);
-            send({ type: "dutchCall" });
+            if (!locked) send({ type: "dutchCall" });
           }}
         />
       ) : null}
