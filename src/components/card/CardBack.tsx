@@ -10,6 +10,8 @@ export const CARD_SIZES: Record<CardSize, { width: number; height: number }> = {
 
 interface CardBackProps {
   size?: CardSize;
+  /** Fill the parent box (used inside the shared <Card> wrapper at any size). */
+  fluid?: boolean;
   className?: string;
 }
 
@@ -17,14 +19,14 @@ interface CardBackProps {
  * The design's tile card back: Delft blue, a light inner border, a diamond
  * motif and four corner dots. In-repo SVG — no external assets.
  */
-export function CardBack({ size = "M", className }: CardBackProps) {
+export function CardBack({ size = "M", fluid = false, className }: CardBackProps) {
   const { width, height } = CARD_SIZES[size];
   return (
     <svg
-      width={width}
-      height={height}
+      width={fluid ? "100%" : width}
+      height={fluid ? "100%" : height}
       viewBox="0 0 92 130"
-      className={cn("block", className)}
+      className={cn("block", fluid && "h-full w-full", className)}
       role="img"
       aria-label="Face-down card"
     >

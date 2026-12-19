@@ -40,7 +40,7 @@ export function TableAnnouncement({ title, detail }: TableAnnouncementProps) {
       aria-live="polite"
       className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center"
     >
-      <div className="w-full animate-pop-in bg-black/60 px-6 py-4 text-center backdrop-blur-[2px] md:py-6">
+      <div className="w-full animate-pop-in bg-black/60 px-6 py-4 text-center backdrop-blur-[2px] motion-reduce:animate-none md:py-6">
         <p className="text-h1 text-tile md:text-display-l">{title}</p>
         <p className="mt-2 text-body font-medium text-tile">{detail}</p>
       </div>

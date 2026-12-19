@@ -151,12 +151,18 @@ describe("LocalGameClient", () => {
       const { views } = playFullGame(seed);
       for (const view of views) {
         const serialized = JSON.stringify(view);
-        // No card ids ever reach the client — not for the player's own
-        // grid, not for opponents, not for piles. (Player ids are public
-        // by design: turnPlayerId, queenResolverId, dutchCallerId.)
-        expect(serialized).not.toContain("d0-");
+        // No revealing card ids ever reach the client — not for the
+        // player's own grid, not for opponents, not for piles. Only the
+        // opaque per-deal `cardId` tokens (k + base-36) are projected, and
+        // those never carry the internal "d{deck}-{suit}-{rank}" form.
+        // (Player ids are public by design: turnPlayerId, queenResolverId,
+        // dutchCallerId.)
+        expect(serialized).not.toMatch(/d\d-[SHDC]-/);
         expect(serialized).not.toContain('"deck"');
-        expect(serialized).not.toContain('"cardId"');
+        expect(serialized).not.toContain('"publicId"');
+        for (const match of serialized.matchAll(/"cardId":"([^"]*)"/g)) {
+          expect(match[1]).toMatch(/^k[0-9a-z]+$/);
+        }
       }
     }
   });

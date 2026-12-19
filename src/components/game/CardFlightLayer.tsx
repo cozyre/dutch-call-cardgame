@@ -176,7 +176,9 @@ export function CardFlightLayer({ client }: { client: GameClient }) {
             key={flight.id}
             className={cn(
               "will-change-transform drop-shadow-[0_12px_18px_rgba(8,16,40,0.55)]",
-              flight.arc ? "animate-card-flight-arc" : "animate-card-flight",
+              flight.arc
+                ? "animate-card-flight-arc motion-reduce:animate-none"
+                : "animate-card-flight motion-reduce:animate-none",
             )}
             style={
               {

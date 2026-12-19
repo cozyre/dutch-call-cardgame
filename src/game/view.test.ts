@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { projectView } from "./view";
 import { applyTimeout } from "./engine";
-import { card, makeFixture, makeState, act, expectOk } from "./testkit";
+import { assignPublicIds, buildDeck } from "./deck";
+import { shuffle } from "./rng";
+import { allIds, card, makeFixture, makeState, act, expectOk } from "./testkit";
 
 const START = 1_000;
 
@@ -37,9 +39,71 @@ describe("view projection (plan §4.4)", () => {
   });
 
   it("exposes only the top card of the discard pile", () => {
-    const view = projectView(fixture(), "p0", START);
-    expect(view.discardTop).toEqual({ rank: "3", suit: "H", value: 3 });
+    const state = fixture();
+    const view = projectView(state, "p0", START);
+    const top = state.discardPile[1];
+    expect(view.discardTop).toEqual({
+      cardId: top.publicId,
+      rank: "3",
+      suit: "H",
+      value: 3,
+    });
     expect(JSON.stringify(view)).not.toContain("d0-S-2");
+  });
+
+  it("gives every card an opaque public id (Phase 8)", () => {
+    const shuffled = shuffle(buildDeck(2), 99);
+    const tagged = assignPublicIds(shuffled.items, shuffled.state);
+    const ids = tagged.cards.map((entry) => entry.publicId);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const entry of tagged.cards) {
+      // Opaque: a fixed-length token with no rank/suit/deck fragment in it.
+      expect(entry.publicId).toMatch(/^k[0-9a-z]+$/);
+      expect(entry.publicId.length).toBeGreaterThanOrEqual(10);
+      expect(entry.publicId).not.toContain(entry.suit);
+      expect(entry.publicId).not.toContain(`-${entry.rank}`);
+    }
+  });
+
+  it("never projects a hidden card's public id", () => {
+    const lobby = makeState({ playerCount: 3 });
+    const started = expectOk(act(lobby, { type: "startGame" }, "p0", START));
+    const now = START + 32_000;
+    const ready = expectOk(applyTimeout(started, START + 31_000)!);
+    const drawn = expectOk(act(ready, { type: "draw" }, "p0", now));
+    if (drawn.step.kind !== "awaitChoice") throw new Error("expected awaitChoice");
+
+    const all = allIds(drawn);
+    const drawnId = drawn.step.drawn.publicId;
+    for (const viewer of ["p0", "p1", "p2"]) {
+      const view = projectView(drawn, viewer, now);
+      const serialized = JSON.stringify(view);
+      expect(serialized).not.toMatch(/d\d-[SHDC]-/);
+      // The actor's own grid ids are exposed (hidden values stay hidden)…
+      const me = drawn.players.find((player) => player.id === viewer)!;
+      for (const entry of me.grid) {
+        expect(entry.publicId).not.toBe(drawnId);
+        expect(serialized).toContain(`"cardId":"${entry.publicId}"`);
+      }
+      // …but never the draw pile, never another player's hidden grid, and
+      // the drawn card's id only for the player who drew it.
+      for (const entry of drawn.drawPile) {
+        expect(serialized).not.toContain(`"${entry.publicId}"`);
+      }
+      for (const other of drawn.players) {
+        if (other.id === viewer) continue;
+        for (const entry of other.grid) {
+          expect(serialized).not.toContain(`"${entry.publicId}"`);
+        }
+      }
+      if (viewer === "p0") {
+        expect(view.drawnCard?.cardId).toBe(drawnId);
+      } else {
+        expect(view.drawnCard).toBeNull();
+        expect(serialized).not.toContain(`"${drawnId}"`);
+      }
+      expect(all.length).toBeGreaterThan(0);
+    }
   });
 
   it("reports the discard pile as a count and the server clock (Phase 4 fields)", () => {

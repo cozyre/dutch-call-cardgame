@@ -64,20 +64,27 @@
   --text-code-room--letter-spacing: 4px;
   --text-code-room--font-weight: 800;
 
-  /* motion — short, state-driven; reduced-motion disables it globally */
+  /*
+   * Motion — short, state-driven, Tailwind-authored. Custom animations exist
+   * only as `--animate-*` tokens plus their `@keyframes` in this block, and are
+   * consumed as `animate-*` utilities. Reduced motion is per element via
+   * `motion-reduce:animate-none` / `motion-reduce:transition-none`; there is no
+   * global media query. Never add raw `animation:`/`transition:` CSS here or in
+   * any other stylesheet — `motion-contract.test.ts` enforces this.
+   */
   --duration-snap: 220ms;
   --duration-move: 260ms;
   --ease-out-snap: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --animate-card-enter: card-enter 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  --animate-card-zoom: card-zoom 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  --animate-card-land: card-land 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  --animate-pile-pop: pile-pop 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  --animate-card-reveal: card-reveal 520ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  --animate-penalty: penalty-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  --animate-wrong-shake: wrong-shake 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  --animate-card-flight: card-flight 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  --animate-card-flight-arc: card-flight-arc 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  --animate-pop-in: pop-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-card-enter: card-enter 240ms var(--ease-out-snap) both;
+  --animate-card-zoom: card-zoom 240ms var(--ease-out-snap) both;
+  --animate-card-land: card-land 180ms var(--ease-out-snap) both;
+  --animate-pile-pop: pile-pop 220ms var(--ease-out-snap);
+  --animate-card-reveal: card-reveal 520ms var(--ease-out-snap);
+  --animate-penalty: penalty-in 420ms var(--ease-out-snap) both;
+  --animate-wrong-shake: wrong-shake 220ms var(--ease-out-snap);
+  --animate-card-flight: card-flight 320ms var(--ease-out-snap) both;
+  --animate-card-flight-arc: card-flight-arc 380ms var(--ease-out-snap) both;
+  --animate-pop-in: pop-in 320ms var(--ease-out-snap) both;
   --animate-timer-danger: timer-danger 600ms ease-in-out infinite alternate;
 
   @keyframes card-enter {
@@ -267,19 +274,4 @@ body {
 .help-dialog::backdrop {
   background-color: rgb(14 27 69 / 0.82);
   background-color: color-mix(in srgb, var(--color-ink) 82%, transparent);
-}
-
-/*
- * Motion is decorative. A player who asks for less gets the same states
- * instantly — never a delayed action or a hidden card.
- */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.001ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
-    scroll-behavior: auto !important;
-  }
 }

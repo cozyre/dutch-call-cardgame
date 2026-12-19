@@ -34,7 +34,7 @@ function ToastRow({
         aria-label={`Dismiss notification: ${toast.message}`}
         className={cn(
           "flex min-h-11 w-full items-center gap-2 rounded-panel border bg-raised px-4 py-2.5 text-left text-label text-tile shadow-lg shadow-ink/60",
-          "transition-colors hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oranje",
+          "transition-colors motion-reduce:transition-none hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oranje",
           toast.tone === "success" && "border-success/60 text-success",
           toast.tone === "danger" && "border-danger text-danger",
           toast.tone === "neutral" && "border-glaze/20",
@@ -63,7 +63,7 @@ export function ToastStack({ toasts, onDismiss, connection }: ToastStackProps) {
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-3 top-14 z-50 flex flex-col items-center gap-2 md:inset-x-auto md:right-4 md:top-16 md:items-end"
+      className="pointer-events-none fixed inset-x-3 top-14 z-[60] flex flex-col items-center gap-2 md:inset-x-auto md:right-4 md:top-16 md:items-end"
     >
       {connection ? (
         <div className="pointer-events-auto max-w-[min(360px,calc(100vw-24px))]">

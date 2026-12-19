@@ -83,7 +83,7 @@ function BotStepButton({
       onClick={onClick}
       className={cn(
         "flex h-12 w-12 items-center justify-center rounded-pill border-[1.5px] border-glaze/28 text-body text-tile",
-        "transition-colors hover:bg-tile/5",
+        "transition-colors motion-reduce:transition-none hover:bg-tile/5",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oranje",
         "disabled:pointer-events-none disabled:opacity-30",
       )}

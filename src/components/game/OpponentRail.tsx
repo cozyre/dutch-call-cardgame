@@ -1,7 +1,7 @@
 "use client";
 
 import { Avatar } from "@/components/ui/Avatar";
-import { CardBack } from "@/components/card/CardBack";
+import { Card } from "@/components/card/Card";
 import { cn } from "@/lib/format";
 import { peekBadgeFor, peekSlotsFor, seatStatus } from "./game-ui";
 import { useIsWide } from "./use-now";
@@ -269,10 +269,14 @@ function OpponentFan({
                 style={{ marginLeft: offset === 0 ? 0 : overlapped }}
                 className={cn(
                   "relative shrink-0 rounded-card",
-                  peeked && "z-10 animate-pulse ring-2 ring-glaze",
+                  peeked &&
+                    "z-10 animate-pulse ring-2 ring-glaze motion-reduce:animate-none",
                 )}
               >
-                <CardBack size="S" />
+                {/* Opponent cards are count-only in GameView: a synthetic
+                    slot id is enough (and reveals nothing) until a public
+                    event promotes the card to a flight. */}
+                <Card cardId={`opp:${playerId}:${index}`} face={null} width={44} />
               </div>
             );
           })}
@@ -326,14 +330,14 @@ function OpponentPickGrid({
             aria-pressed={isPicked}
             aria-label={`${isPicked ? "Unpick" : "Pick"} face-down card ${index + 1} for the swap`}
             className={cn(
-              "h-[62px] w-11 shrink-0 rounded-card outline-none transition-[box-shadow,filter] focus-visible:ring-2 focus-visible:ring-oranje focus-visible:ring-offset-2 focus-visible:ring-offset-raised disabled:opacity-40",
+              "h-[62px] w-11 shrink-0 rounded-card outline-none transition-[box-shadow,filter] motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-oranje focus-visible:ring-offset-2 focus-visible:ring-offset-raised disabled:opacity-40",
               isPicked
                 ? "ring-2 ring-oranje ring-offset-2 ring-offset-raised"
                 : "hover:brightness-110",
-              isPeeked && "animate-pulse ring-2 ring-glaze",
+              isPeeked && "animate-pulse ring-2 ring-glaze motion-reduce:animate-none",
             )}
           >
-            <CardBack size="S" />
+            <Card cardId={`opp:${playerId}:${index}`} face={null} width={44} />
           </button>
         );
       })}

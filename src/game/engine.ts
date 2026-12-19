@@ -14,7 +14,7 @@ import type {
   Target,
 } from "./types";
 import { gameError } from "./errors";
-import { buildDeck, deal } from "./deck";
+import { assignPublicIds, buildDeck, deal } from "./deck";
 import { shuffle } from "./rng";
 import { standings } from "./scoring";
 import {
@@ -197,7 +197,10 @@ function handleStartGame(state: GameState, actor: PlayerId, ctx: Ctx): ApplyResu
   const { cardsPerPlayer, deckCount } = state.settings;
   const deck = buildDeck(deckCount);
   const shuffled = shuffle(deck, state.rngState);
-  const { hands, drawPile } = deal(shuffled.items, state.players.length, cardsPerPlayer);
+  // Opaque public card identities are minted from the RNG after the shuffle,
+  // so they never encode a card's value or its position in a sorted deck.
+  const tagged = assignPublicIds(shuffled.items, shuffled.state);
+  const { hands, drawPile } = deal(tagged.cards, state.players.length, cardsPerPlayer);
 
   const players = state.players.map((player, index) => ({
     ...player,
@@ -219,7 +222,7 @@ function handleStartGame(state: GameState, actor: PlayerId, ctx: Ctx): ApplyResu
     matchDoneBy: [],
     matchAttempts: [],
     reveals: [],
-    rngState: shuffled.state,
+    rngState: tagged.state,
     startedAt: ctx.now,
     result: null,
     batchPeeks: [],

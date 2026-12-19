@@ -35,6 +35,10 @@ interface PlayerGridProps {
  * A card grid: the player's own (interactive, reveals possible). Cards wrap
  * before they shrink — slots keep their fixed size and flow into a new row,
  * so the grid never distorts.
+ *
+ * Rows are keyed by the opaque `cardId`, never the array index: a burn or
+ * penalty re-numbers slots, but the same card keeps its DOM node, layout
+ * identity and selection lift.
  */
 export function PlayerGrid({
   playerId,
@@ -63,14 +67,17 @@ export function PlayerGrid({
         const state = slotStates[entry.index] ?? "idle";
         return (
           <div
-            key={entry.index}
+            key={entry.cardId}
             data-card-player={playerId}
+            data-card-id={entry.cardId}
             data-card-index={entry.index}
             style={{ width, height }}
             className={cn(
               "shrink-0",
-              entry.index === enterIndex && "animate-penalty",
-              entry.index === wrongIndex && "animate-wrong-shake",
+              entry.index === enterIndex &&
+                "animate-penalty motion-reduce:animate-none",
+              entry.index === wrongIndex &&
+                "animate-wrong-shake motion-reduce:animate-none",
             )}
           >
             <CardSlot
@@ -85,6 +92,7 @@ export function PlayerGrid({
                   : undefined
               }
               wrong={entry.index === wrongIndex}
+              layout
             />
           </div>
         );

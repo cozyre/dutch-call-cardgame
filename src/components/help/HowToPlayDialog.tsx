@@ -64,7 +64,7 @@ export function HowToPlayDialog({ onClose }: HowToPlayDialogProps) {
             type="button"
             aria-label="Close how to play"
             onClick={() => dialogRef.current?.close()}
-            className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-pill text-glaze transition-colors hover:bg-tile/5 hover:text-tile focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oranje"
+            className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-pill text-glaze transition-colors motion-reduce:transition-none hover:bg-tile/5 hover:text-tile focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oranje"
           >
             <CloseIcon />
           </button>

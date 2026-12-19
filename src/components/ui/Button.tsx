@@ -34,7 +34,7 @@ export function Button({
       type={type}
       className={cn(
         "inline-flex h-[52px] items-center justify-center rounded-pill px-6 text-body font-medium",
-        "transition-[filter,background-color,opacity] duration-150",
+        "transition-[filter,background-color,opacity] duration-150 motion-reduce:transition-none",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oranje",
         "disabled:pointer-events-none disabled:opacity-40",
         VARIANTS[variant],

@@ -411,13 +411,13 @@ export function wrongBurnCopy(): string {
   return "Wrong guess — tap another card to try again";
 }
 
-/** Short description of the drawn card shown in the overlay. */
+/** Name + points under the focused drawn card, e.g. "4 of hearts, 4 points". */
 export function drawnCardSummary(
   rank: Rank,
   suit: Suit,
   value: number,
 ): string {
-  return `${cardName(rank, suit)} · ${value} point${value === 1 ? "" : "s"}`;
+  return `${cardName(rank, suit)}, ${value} point${value === 1 ? "" : "s"}`;
 }
 
 /**

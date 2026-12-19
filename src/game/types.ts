@@ -17,10 +17,19 @@ export type Rank =
   | "K";
 
 export interface Card {
-  id: string; // globally unique across decks: "d0-H-A"
+  id: string; // globally unique across decks: "d0-H-A" — server-only, reveals the value
   deck: number; // deck index, 0..deckCount-1
   suit: Suit;
   rank: Rank;
+  /**
+   * Opaque per-deal public identity (Phase 8). Minted from the RNG after the
+   * deal shuffle, independent of the card's rank/suit/deck, and carried with
+   * the card as it moves between piles, hands and slots. This is the only
+   * card identity that may cross `projectView` — safe for layout ids, DOM
+   * keys and animation bookkeeping. Empty until the engine stamps it at
+   * game start; `buildDeck` cannot know the deal.
+   */
+  publicId: string;
 }
 
 export type CardId = string;
@@ -128,7 +137,7 @@ export interface Standing {
   name: string;
   total: number;
   cardCount: number;
-  grid: { rank: Rank; suit: Suit; value: number }[];
+  grid: { cardId: string; rank: Rank; suit: Suit; value: number }[];
   isWinner: boolean;
   wonOutright: boolean; // emptied their grid → instant win
 }
@@ -186,6 +195,12 @@ export type GameEvent =
 
 export interface GridCardView {
   index: number;
+  /**
+   * Opaque card identity (Phase 8) — stable while the card stays in the
+   * grid, never derived from its value. Sent for hidden cards too so the UI
+   * can key/animate a slot without learning what is in it.
+   */
+  cardId: string;
   revealed: { rank: Rank; suit: Suit; value: number } | null;
   revealedUntil: number | null;
 }
@@ -208,7 +223,8 @@ export interface GameView {
    * clock cannot distort a deadline.
    */
   serverNow: number;
-  discardTop: { rank: Rank; suit: Suit; value: number } | null;
+  /** `cardId` is the opaque public identity of the top discard card. */
+  discardTop: { cardId: string; rank: Rank; suit: Suit; value: number } | null;
   players: {
     id: PlayerId;
     name: string;
@@ -224,7 +240,8 @@ export interface GameView {
     disconnectedAt: number | null;
   }[];
   myGrid: GridCardView[];
-  drawnCard: { rank: Rank; suit: Suit; value: number } | null;
+  /** `cardId` is the opaque public identity of the drawn card. */
+  drawnCard: { cardId: string; rank: Rank; suit: Suit; value: number } | null;
   /**
    * The open match window. `done` holds every player who has irreversibly
    * signalled "No match" (or been auto-resolved by the server); `pending` is

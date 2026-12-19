@@ -451,8 +451,9 @@ describe("Phase 7 repeat-match copy and helpers", () => {
   });
 
   it("summarises the drawn card and the own-cards hint per interaction state", () => {
-    expect(drawnCardSummary("10", "H", 10)).toBe("10 of hearts · 10 points");
-    expect(drawnCardSummary("A", "S", 1)).toBe("Ace of spades · 1 point");
+    expect(drawnCardSummary("4", "H", 4)).toBe("4 of hearts, 4 points");
+    expect(drawnCardSummary("10", "H", 10)).toBe("10 of hearts, 10 points");
+    expect(drawnCardSummary("A", "S", 1)).toBe("Ace of spades, 1 point");
 
     const wrong = windowView([
       { playerId: "p0", cardIndex: 0, correct: false, penalty: true },

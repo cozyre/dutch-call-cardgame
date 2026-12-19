@@ -84,6 +84,8 @@ interface CardFaceProps {
   rank: Rank;
   suit: Suit;
   size?: CardSize;
+  /** Fill the parent box (used inside the shared <Card> wrapper at any size). */
+  fluid?: boolean;
   className?: string;
   /** Overrides the accessible label; defaults to "7 of hearts". */
   label?: string;
@@ -117,17 +119,24 @@ const RANK_NAMES: Record<Rank, string> = {
  * Vector pips for 2–10, a large suit for the ace, and a letterform for the
  * court cards. Red for hearts/diamonds, ink for spades/clubs.
  */
-export function CardFace({ rank, suit, size = "M", className, label }: CardFaceProps) {
+export function CardFace({
+  rank,
+  suit,
+  size = "M",
+  fluid = false,
+  className,
+  label,
+}: CardFaceProps) {
   const { width, height } = CARD_SIZES[size];
   const color = suit === "H" || suit === "D" ? "var(--color-suit-red)" : "var(--color-ink)";
   const suitPath = SUIT_PATHS[suit];
 
   return (
     <svg
-      width={width}
-      height={height}
+      width={fluid ? "100%" : width}
+      height={fluid ? "100%" : height}
       viewBox="0 0 92 130"
-      className={cn("block", className)}
+      className={cn("block", fluid && "h-full w-full", className)}
       role="img"
       aria-label={label ?? `${RANK_NAMES[rank]} of ${SUIT_NAMES[suit]}`}
     >

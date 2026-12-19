@@ -13,14 +13,47 @@ Running document for every change after the v1 baseline. The architecture contra
 
 ## Verified baseline
 
-- **Stage:** v1.1 shipped (Phases 0–7 complete) + board overlay/card-flight follow-up + practice upgrade/table copy (2026-12-16) + bot pace/announcement/timer follow-up (2026-12-17).
-- **Tests:** 295 vitest cases pass across 18 files.
-- **Checks:** `npm run lint` clean · `npx tsc --noEmit` clean · `npm run build` clean · `npm run bench` (1000 games, 0 invariant violations) clean · `npm run sim` (5/5 games, 0 leaks) clean.
-- **Uncommitted state:** working tree sits on top of `2dc82eb phase 5 complete` and contains the Phase 6 polish + Phase 7 patch + the 2026-12-16 practice/copy changes; preserve all of it when committing.
+- **Stage:** v1.2 shipped (Phases 0–7 complete) + board overlay/card-flight follow-up + practice upgrade/table copy (2026-12-16) + bot pace/announcement/timer follow-up (2026-12-17) + Tailwind-authored motion ruleset (2026-12-17) + **Phase 8 Step 1 (Motion card animation, 2026-12-19, branch `dev`)**.
+- **Tests:** 307 vitest cases pass across 20 files.
+- **Checks:** `npm run lint` clean · `npx tsc --noEmit` clean · `npm run build` clean (`/dev/cards` emitted as a static route) · `npm run bench` (1000 games, 0 violations) clean · `npm run sim` (5/5, 0 leaks) clean · motion-contract tests updated for Motion.
+- **Uncommitted state:** working tree sits on `dev` (branched from `main` after `2dc82eb phase 5 complete`) and carries the Phase 6 polish + Phase 7 patch + the 2026-12-16 practice/copy changes + the 2026-12-17 motion ruleset change + the 2026-12-19 Phase 8 Step 1 work (including `package.json`/lock with `motion` 15.0.3); preserve all of it when committing.
 
 ---
 
 ## Change log
+
+### 2026-12-19 — Phase 8 Step 1: shared `<Card>`, Motion draw→focus stage, `/dev/cards`
+
+**Dependency:** `motion` 15.0.3 added (`import { motion, MotionConfig, useReducedMotion, useSpring } from "motion/react"` — boards wrap in `<MotionConfig reducedMotion="user">`).
+
+**Opaque card identity (contract change, `IMPLEMENTATION_PLAN.md` v1.3):**
+- `Card.publicId` minted by `assignPublicIds(cards, rngState)` **after** the deal shuffle (two RNG draws per card; independent of rank/suit/deck; carried with the card across every move). `buildDeck` leaves `publicId: ""`; `startGame` deals the tagged cards and stores the advanced RNG state. Engine stays pure (no `Math.random()`/`Date.now()`).
+- `GameView` gained `cardId` on `myGrid[]`, own `drawnCard`, `discardTop`, plus `Standing.grid[]` (identity only; opponents' grids count-only; draw pile never projected). `view.test.ts` leak tests assert the opaque `^k[0-9a-z]+$` shape and that hidden cards' ids never leak; `local-client.test.ts` updated; `scoring.ts`/`scoring.test.ts` updated; `testkit.card` and the `integration.test.ts` card helper stamp synthetic ids.
+
+**Shared card + focus UI:**
+- New `src/components/card/Card.tsx` — one shared card at any width: outer Motion wrapper owns `layout`/`layoutId`, selection lift (`y`), DOM anchor `data-card-id`, stable overlay `<button>` for taps; inner element owns the 3D `rotateY` flip. `face: null` renders the back only (hidden face art never mounts). `flipOnMount` plays back→face on entrance. `src/components/card/card-motion.ts` holds the shared transitions (flip, lift, focus spring, tilt, fallback entrance timers). `CardFace`/`CardBack` gained `fluid`.
+- Migrated `CardSlot`/`PlayerGrid`, `CenterPiles` (synthetic `pile:draw` back; draw pile no longer shows "You drew"), `OpponentRail` (synthetic `opp:${playerId}:${index}` backs), `ResultsScreen` to `<Card>`; grid keys/layoutIds use `card.cardId` (never the array index).
+- New `DrawnCardFocus` (mounted in `GameBoard` outside the keyed `GameSurface`, keyed by `drawn.cardId`) replaces `DrawnCardOverlay` (deleted) and the center "You drew" slot/`drawnOpen` state/"Show card" chip. On tap Draw: card flies from `[data-pile="draw"]` (~400 ms spring), flips face up, grows to min(60vw, 320px) clamped to the band between the header and hand (`card-focus-geometry.ts`, pure + tested), caption `"4 of hearts, 4 points"` (`drawnCardSummary` updated), **Swap** (enabled once `selectedIndex !== null`) + **Discard** below it. Fixed `z-30` scrim dims/blurs the table; hand section (`data-own-hand-section`) and turn timer (`data-turn-timer` via `GameHeader` `focusMode`) stay bright at `z-40`; `ToastStack` raised to `z-[60]`. Desktop fine-pointer cursor tilt via `useSpring` + rAF, off for touch/coarse/reduced motion. Reduced motion: opacity fade only.
+- Input lock: `pendingView` lifted to `GameBoard`; `onDrawSent` records the draw request so the focus stage animates only after the viewer's own draw (reconnect mid-`awaitChoice` mounts settled); hand taps and Swap/Discard lock until `onEnterSettled` (or 650 ms fail-safe / 160 ms reduced), refusal, or unmount (turn timeout mid-animation). Turn timeout unmounts the stage cleanly. Discard/Swap send the usual server actions; the focus closes when the next view arrives (flights are Step 2 — no ghost flights mounted in Step 1; `CardFlightLayer` files retained but unmounted).
+- `src/app/motion-contract.test.ts` updated: still forbids `@keyframes` outside `@theme`, raw CSS animation/transition declarations, global reduced-motion media queries, inline `style={{ animation/transition }}` (now scoped to `style={{…}}` so Motion `transition={…}` props are allowed), and still enforces `motion-reduce:animate-none` / `transition-none` pairing on Tailwind utilities.
+- `/dev/cards` (`src/app/dev/cards/page.tsx` + `src/components/dev/CardPlayground.tsx`): mock table using the real `<Card>`, `CenterPiles`, `PlayerGrid`, `DrawnCardFocus`; buttons **Draw & focus**, **Reset table**, a live 30 s timer and mock server timeout (auto-discards the focused card even mid-animation). Deliberately available in production/preview builds (no `notFound()` gate, `metadata.robots` noindex) so it can be tested on devices without a room. It holds no game state and is not linked from the app.
+
+**Docs:** `AGENTS.md` status/motion/components/rules updated; `IMPLEMENTATION_PLAN.md` bumped to v1.3 (§4.1/§4.4 opaque IDs, §11/§11a motion notes); this file.
+
+**Verified:** 307 vitest cases (20 files, including new `card-focus-geometry.test.ts`); `npm run lint`, `npx tsc --noEmit`, `npm run build` clean; `npm run bench` (1000 games, 0 violations) and `npm run sim` (5/5, 0 leaks) clean. Manual mobile/desktop testing of Step 1 via `/dev/cards` and `/practice` is the next hand-off.
+
+**Deliberate choices / open confirmations:**
+- No Figma frame exists for the focus mode; approved divergence: scrim + elevated hand/timer, focus card size min(60vw, 320px) clamped on short phones, caption/button column, desktop cursor tilt.
+- `/dev/cards` ships in production (explicit user override of dev-only) — no game data, noindex.
+- Step 2 (discard/swap/opponent flights) and Step 3 (hand gap close with ~450 ms hold + ~250 ms slide) are **not** implemented yet.
+
+### 2026-12-17 — Tailwind-authored motion ruleset, per-element `motion-reduce:`
+
+- **Rule (now in `AGENTS.md` + `IMPLEMENTATION_PLAN.md` v1.2):** custom animations exist only as `--animate-*` tokens with their `@keyframes` inside the `@theme` block of `globals.css`, consumed as `animate-*` / `transition-*` / `duration-*` / `ease-*` / `motion-reduce:` utilities. No standalone `@keyframes`, no raw `animation:` / `transition:` declaration, no inline style animation, no separate motion stylesheet, no global reduced-motion media query. Visual style is unchanged: all 11 keyframes (`card-enter`, `card-zoom`, `card-land`, `pile-pop`, `card-reveal`, `penalty-in`, `wrong-shake`, `card-flight`, `card-flight-arc`, `pop-in`, `timer-danger`) keep their timings and curves, and the `--animate-*` shorthands now reference `var(--ease-out-snap)` instead of repeating the cubic-bezier literal.
+- **Reduced motion:** the raw `@media (prefers-reduced-motion: reduce)` block at the end of `globals.css` was deleted. Every animated site now carries `motion-reduce:animate-none` (CardSlot, PlayerGrid, CenterPiles, GameHeader, OpponentRail, CardFlightLayer, DrawnCardOverlay, TableAnnouncement) and every transition site carries `motion-reduce:transition-none` (Button, TextField, ChipButton, CardSlot, CenterPiles, OpponentRail, ToastStack, ActivityDrawer, GameMenu, DrawnCardOverlay, SettingsPanel, PracticePanel, HowToPlayButton, HowToPlayDialog). `CardFlightLayer`'s JS `matchMedia` gate is unchanged. CardFlightLayer keeps its inline `animationDelay` + `--flight-*` custom properties (per-card stagger and runtime geometry, not an animation definition).
+- **Enforcement:** `src/app/motion-contract.test.ts` (new, 6 cases) asserts: `@keyframes` only inside `globals.css` `@theme`; no raw `animation:` / `transition:` declarations in any CSS; no `@media (prefers-reduced-motion …)`; no inline style `animation*` / `transition*` (except `animationDelay` / geometry); every `.tsx` using `animate-*` also carries `motion-reduce:animate-none`, and every `.tsx` using `transition-*` also carries `motion-reduce:transition-none` (per-file heuristic).
+- **Docs:** `AGENTS.md` motion bullet rewritten; `IMPLEMENTATION_PLAN.md` §11/§11a motion notes amended and version bumped to v1.2.
+- **Verified:** 301 vitest cases (19 files); `npm run lint`, `npx tsc --noEmit`, `npm run build` (confirmed the emitted CSS keeps `--ease-out-snap` and that `motion-reduce:animate-none` / `transition-none` sort after the base utilities), `npm run bench`, `npm run sim` all clean.
 
 ### 2026-12-17 — bots act via the sweeper, game-start/turn-start overlays, centered seconds timer
 
@@ -110,6 +143,7 @@ Direct card-tap play, unlimited repeat match attempts, No match progress, toasts
 5. **`STALE_VIEW` noise suppression:** a `STALE_VIEW` within 2 s of the viewer's own burn is suppressed as UI noise (pending lock still clears); relies on client/server clocks being close for that window.
 6. **Deploy compatibility:** action/event renames (`finishMatching`, `matchDone`, `gridVersion`) are breaking; frontend + game server must deploy together.
 7. **Verification still manual:** no browser automation was available, so 360×640–430×932 one-screen fit, keyboard/focus return, reduced-motion and animation timing were not screenshot-verified; smoke-test in a browser. Sound remains out of scope.
+8. **Phase 8 Step 1 focus mode (confirm after device test):** no Figma frame; approved divergence is `DrawnCardFocus` scrim/elevated hand+timer, min(60vw, 320px) focus card clamped to the header/hand band, `"4 of hearts, 4 points"` copy, Swap/Discard docked above the hand, desktop pointer tilt. `/dev/cards` is intentionally shipped in production (noindex) for device testing. Step 2/3 (flights, gap-close timing) wait for user testing sign-off.
 
 ---
 
@@ -121,5 +155,7 @@ Direct card-tap play, unlimited repeat match attempts, No match progress, toasts
 - `GameSurface` is keyed on step identity (`stepKind`, turn player, deadline, resolver, match rank/deadline), so interaction state resets naturally; `pendingView === view` is the in-flight action lock and `client.onError` clears it. `CardFlightLayer` must stay in `GameBoard` (not inside the keyed `GameSurface`) or event-driven flights are cancelled by the step remount.
 - Card flight anchors: piles/opponent seats use `data-pile` / `data-seat-player`; the viewer's own seat fallback is `data-own-hand` (there is no own `data-seat-player`). Every own grid slot still exposes `data-card-player`/`data-card-index`.
 - `ActivityDrawer` only renders inside `GameSurface` (not on the results screen); `toastNode` renders over both board and results.
+- Motion: **card choreography uses Motion** (`motion/react`) — shared `<Card>` owns flip/lift/layout, `DrawnCardFocus` owns draw→focus flight/tilt; all timings live in `src/components/card/card-motion.ts`; wrap roots in `<MotionConfig reducedMotion="user">`. Other overlays stay Tailwind-authored: define new animations only as `--animate-*` + `@keyframes` inside `globals.css` `@theme`, then use `animate-*` **plus `motion-reduce:animate-none`** on the element; transitions use `transition-*` **plus `motion-reduce:transition-none`**. There is no global reduced-motion CSS guard — `src/app/motion-contract.test.ts` fails the suite if a Tailwind site animates without the paired variant or if raw CSS keyframes/declarations sneak in (it permits Motion `transition={…}` props).
+- `Card` is the only shared card component: pass `cardId` (never a grid index as key/layoutId), and `face: null` for hidden cards so face art never mounts. `DrawnCardFocus` and the focus geometry live outside the step-keyed `GameSurface`; `pendingDrawView`/`pendingView` live in `GameBoard` and lock inputs during the entrance/pending action. `StatusStrip` no longer has a drawn-card chip; the center piles have no drawn slot. `/dev/cards` is the mock-table lab, intentionally reachable in production. Step 2 will add Motion discard/swap/opponent flights and retire `CardFlightLayer`/`card-flights.ts`; Step 3 adds hand gap closure (`layout` on `<Card>` is already wired).
 - `IMPLEMENTATION_PLAN.md` is frozen at v1 except for architecture/contract/rule changes (see the update rule at the top of the plan); all other changes belong in this file's Change log.
 - `AGENTS.md` carries an auto-generated Next.js agent-rules block appended by `next dev`; keeping it committed keeps the tree clean.

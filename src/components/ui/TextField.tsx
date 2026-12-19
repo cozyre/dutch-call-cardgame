@@ -34,7 +34,7 @@ export function TextField({
           "h-[52px] w-full rounded-input bg-raised px-[17px] text-body text-tile",
           "border-[1.5px] border-glaze/28 outline-none",
           "placeholder:text-glaze",
-          "transition-colors focus:border-tile",
+          "transition-colors motion-reduce:transition-none focus:border-tile",
           error && "border-danger",
         )}
         {...props}

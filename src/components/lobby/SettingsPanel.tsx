@@ -95,7 +95,7 @@ export function SettingsPanel({
               disabled={!isHost}
               aria-pressed={selected}
               className={cn(
-                "h-10 rounded-pill border-[1.5px] px-4 text-label transition-colors",
+                "h-10 rounded-pill border-[1.5px] px-4 text-label transition-colors motion-reduce:transition-none",
                 "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oranje",
                 "disabled:cursor-default",
                 selected
@@ -120,7 +120,7 @@ export function SettingsPanel({
               disabled={!isHost}
               aria-pressed={selected}
               className={cn(
-                "flex h-16 w-full items-center gap-4 rounded-2xl px-4 text-left transition-colors",
+                "flex h-16 w-full items-center gap-4 rounded-2xl px-4 text-left transition-colors motion-reduce:transition-none",
                 "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oranje",
                 "disabled:cursor-default",
                 selected
@@ -274,7 +274,7 @@ function StepButton({ label, disabled, onClick, children }: StepButtonProps) {
       onClick={onClick}
       className={cn(
         "flex h-12 w-12 items-center justify-center rounded-pill border-[1.5px] border-glaze/28 text-body text-tile",
-        "transition-colors hover:bg-tile/5",
+        "transition-colors motion-reduce:transition-none hover:bg-tile/5",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oranje",
         "disabled:pointer-events-none disabled:opacity-30",
       )}

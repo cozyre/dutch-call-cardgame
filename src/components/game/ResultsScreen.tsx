@@ -1,7 +1,8 @@
 "use client";
 
 import { Avatar } from "@/components/ui/Avatar";
-import { CardFace } from "@/components/card/CardFace";
+import { Card } from "@/components/card/Card";
+import { CARD_SIZES } from "@/components/card/CardBack";
 import { Button } from "@/components/ui/Button";
 import type { GameView, Standing } from "@/game/types";
 import { cn } from "@/lib/format";
@@ -143,13 +144,13 @@ function StandingRow({
         <span className="text-h1 text-tile">{standing.total}</span>
       </div>
       <div className="mt-4 flex flex-wrap gap-1.5 md:mt-5">
-        {standing.grid.map((card, index) => (
-          <CardFace
-            key={`${card.rank}-${card.suit}-${index}`}
-            rank={card.rank}
-            suit={card.suit}
-            size="S"
-            label={`${cardLabel(card.rank, card.suit)}, worth ${card.value}`}
+        {standing.grid.map((card) => (
+          <Card
+            key={card.cardId}
+            cardId={card.cardId}
+            face={{ rank: card.rank, suit: card.suit }}
+            width={CARD_SIZES.S.width}
+            faceLabel={`${cardLabel(card.rank, card.suit)}, worth ${card.value}`}
           />
         ))}
         {standing.grid.length === 0 ? (
