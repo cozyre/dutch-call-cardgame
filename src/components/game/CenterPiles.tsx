@@ -15,11 +15,22 @@ interface CenterPilesProps {
   canDraw: boolean;
   onDraw: () => void;
   /**
+   * The discard top to render. During an incoming discard flight the board
+   * passes the card that was visible before the flight so the pile never
+   * goes blank; omitted in the playground (falls back to `view.discardTop`).
+   */
+  discardTop?: GameView["discardTop"];
+  /**
    * A Motion flight is currently carrying the new top card to the pile;
    * hide the landing card (keeping its layout box as the flight target)
    * until the ghost arrives.
    */
   suppressDiscardTop?: boolean;
+  /**
+   * Replay the draw-pile pop. The board turns this on only when the draw
+   * count changes; a step remount alone must not pop the pile.
+   */
+  popDrawPile?: boolean;
 }
 
 /**
@@ -37,7 +48,9 @@ export function CenterPiles({
   compact,
   canDraw,
   onDraw,
+  discardTop: discardTopOverride,
   suppressDiscardTop = false,
+  popDrawPile = true,
 }: CenterPilesProps) {
   // The center piles read as the same card family as the hand: L on desktop,
   // M on mobile, and S on a short phone so both piles plus their captions
@@ -45,10 +58,14 @@ export function CenterPiles({
   const mobileSize: CardSize = compact ? "S" : "M";
   const pileSize: CardSize = desktop ? "L" : mobileSize;
   const width = CARD_SIZES[pileSize].width;
-  const discardTop = view.discardTop;
+  const discardTop =
+    discardTopOverride !== undefined ? discardTopOverride : view.discardTop;
   const discardFace = discardTop
     ? { rank: discardTop.rank, suit: discardTop.suit }
     : null;
+  const drawPopClass = popDrawPile
+    ? "animate-pile-pop motion-reduce:animate-none"
+    : "";
 
   return (
     <section
@@ -69,7 +86,7 @@ export function CenterPiles({
           >
             <div
               key={`draw-${view.drawPileCount}`}
-              className="animate-pile-pop motion-reduce:animate-none"
+              className={drawPopClass}
             >
               <Card cardId="pile:draw" face={null} width={width} />
             </div>
@@ -78,7 +95,7 @@ export function CenterPiles({
           <div
             data-pile="draw"
             key={`draw-${view.drawPileCount}`}
-            className="animate-pile-pop motion-reduce:animate-none rounded-card"
+            className={cn("rounded-card", drawPopClass)}
           >
             <Card cardId="pile:draw" face={null} width={width} />
           </div>

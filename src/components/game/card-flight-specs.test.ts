@@ -209,7 +209,7 @@ describe("flight geometry", () => {
       true,
     );
     const distance = Math.hypot(125, 135);
-    const lift = Math.min(150, Math.max(48, distance * 0.18 + 24));
+    const lift = Math.min(96, Math.max(28, distance * 0.14 + 16));
     expect(geometry.dx).toBe(125);
     expect(geometry.dy).toBe(135);
     expect(geometry.distance).toBeCloseTo(distance);

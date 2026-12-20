@@ -25,7 +25,7 @@ import { OpponentRail } from "./OpponentRail";
 import { PlayerGrid } from "./PlayerGrid";
 import { ResultsScreen } from "./ResultsScreen";
 import { StatusStrip } from "./StatusStrip";
-import { TableAnnouncement } from "./TableAnnouncement";
+import { ANNOUNCEMENT_TOTAL_MS, TableAnnouncement } from "./TableAnnouncement";
 import { ToastStack } from "./ToastStack";
 import {
   compactMobileOwnGridSpec,
@@ -140,6 +140,40 @@ export function GameBoard({
   const handleFocusRect = useCallback((rect: FlightRect) => {
     flightSourcesRef.current = withFocusRect(flightSourcesRef.current, rect);
   }, []);
+
+  // Keep the discard pile's previous top card visible while a discard flight
+  // is active or queued: the new top is already in the view, but hiding it
+  // blanked the whole pile for the duration of the flight queue. Only the
+  // very first discard (no previous top) hides its landing card.
+  const [lastVisibleDiscard, setLastVisibleDiscard] =
+    useState<GameView["discardTop"]>(null);
+  useEffect(() => {
+    if (landings.discard) return;
+    setLastVisibleDiscard((previous) =>
+      previous?.cardId === view.discardTop?.cardId
+        ? previous
+        : view.discardTop,
+    );
+  }, [landings.discard, view.discardTop]);
+  const shownDiscardTop =
+    landings.discard && lastVisibleDiscard
+      ? lastVisibleDiscard
+      : view.discardTop;
+  const hideShownDiscard = landings.discard && !lastVisibleDiscard;
+
+  // The draw pile pops when its count changes, not whenever the keyed
+  // surface remounts on a step change (an opponent discarding used to make
+  // the draw pile pulse too).
+  const previousDrawCountRef = useRef(view.drawPileCount);
+  const [popDrawPile, setPopDrawPile] = useState(false);
+  useEffect(() => {
+    const previous = previousDrawCountRef.current;
+    previousDrawCountRef.current = view.drawPileCount;
+    if (previous === view.drawPileCount) return;
+    setPopDrawPile(true);
+    const timer = setTimeout(() => setPopDrawPile(false), 260);
+    return () => clearTimeout(timer);
+  }, [view.drawPileCount]);
 
   /* ------------------------------------------------------------ */
   /* action lock + draw-focus stage (Phase 8, Step 1)              */
@@ -274,7 +308,8 @@ export function GameBoard({
 
   // A rematch restarts the game without remounting the board (plan §10), so
   // the new deal starts with an empty feed and toast stack — not the previous
-  // round's events.
+  // round's events. Entering game over also drops any lingering event
+  // announcement so "Game over!" owns the table overlay immediately.
   const prevPhase = useRef(view.phase);
   useEffect(() => {
     if (prevPhase.current === "over" && view.phase !== "over") {
@@ -283,15 +318,21 @@ export function GameBoard({
       setRematchPending(false);
       setEventAnnouncement(null);
       setQueenSwapNonce(0);
+    } else if (prevPhase.current !== "over" && view.phase === "over") {
+      setEventAnnouncement(null);
     }
     prevPhase.current = view.phase;
   }, [view.phase]);
 
-  // Event announcements share the table overlay's 2.2 s lifetime; once it is
-  // gone the step-driven announcement (if any) can take over again.
+  // Event announcements share the table overlay's lifetime (including its
+  // short exit animation); once gone the step-driven announcement can take
+  // over again.
   useEffect(() => {
     if (!eventAnnouncement) return;
-    const timer = setTimeout(() => setEventAnnouncement(null), 2_200);
+    const timer = setTimeout(
+      () => setEventAnnouncement(null),
+      ANNOUNCEMENT_TOTAL_MS,
+    );
     return () => clearTimeout(timer);
   }, [eventAnnouncement]);
 
@@ -322,20 +363,31 @@ export function GameBoard({
   // The table overlay lives here, not in the keyed GameSurface: the Dutch
   // Call event arrives in the same update that advances the step, and a
   // surface remount would unmount its listener before the overlay renders.
+  // Game over takes priority over any lingering event announcement so it
+  // appears on every finish (including rematches).
   const stepAnnouncement = tableAnnouncementFor(view);
-  const announcement = eventAnnouncement
-    ? {
-        key: `event-${eventAnnouncement.id}`,
-        title: eventAnnouncement.title,
-        detail: eventAnnouncement.detail,
-      }
-    : stepAnnouncement
-      ? {
-          key: `step-${stepKey}-${queenSwapNonce}`,
-          title: stepAnnouncement.title,
-          detail: stepAnnouncement.detail,
-        }
-      : null;
+  const announcement =
+    view.phase === "over"
+      ? stepAnnouncement
+        ? {
+            key: `over-${stepKey}`,
+            title: stepAnnouncement.title,
+            detail: stepAnnouncement.detail,
+          }
+        : null
+      : eventAnnouncement
+        ? {
+            key: `event-${eventAnnouncement.id}`,
+            title: eventAnnouncement.title,
+            detail: eventAnnouncement.detail,
+          }
+        : stepAnnouncement
+          ? {
+              key: `step-${stepKey}-${queenSwapNonce}`,
+              title: stepAnnouncement.title,
+              detail: stepAnnouncement.detail,
+            }
+          : null;
 
   const myPlayer = view.players.find((player) => player.id === view.youId);
   const selfDisconnected = myPlayer ? !myPlayer.connected : false;
@@ -432,7 +484,9 @@ export function GameBoard({
           pendingView={pendingView}
           setPendingView={setPendingView}
           onDrawSent={() => setPendingDrawView(view)}
-          suppressDiscardTop={landings.discard}
+          discardTop={shownDiscardTop}
+          suppressDiscardTop={hideShownDiscard}
+          popDrawPile={popDrawPile}
           hiddenOwnSlots={landings.ownSlots}
           onCaptureFlightSource={captureSources}
           onLeave={onLeave}
@@ -462,8 +516,12 @@ interface GameSurfaceProps {
   setPendingView: (view: GameView | null) => void;
   /** Marks that this viewer just sent `draw` so the focus stage animates in. */
   onDrawSent: () => void;
+  /** Discard top to render (the previous top while a flight is incoming). */
+  discardTop: GameView["discardTop"];
   /** The discard top is arriving via a Motion flight — keep it hidden. */
   suppressDiscardTop: boolean;
+  /** Replay the draw-pile pop (the draw count just changed). */
+  popDrawPile: boolean;
   /** Own grid slots whose incoming card is still flying in. */
   hiddenOwnSlots: ReadonlySet<number>;
   /** Snapshot the clicked/selected hand slot as a flight source. */
@@ -484,7 +542,9 @@ function GameSurface({
   pendingView,
   setPendingView,
   onDrawSent,
+  discardTop,
   suppressDiscardTop,
+  popDrawPile,
   hiddenOwnSlots,
   onCaptureFlightSource,
   onLeave,
@@ -785,7 +845,9 @@ function GameSurface({
               compact={compact}
               canDraw={view.canDraw && !locked}
               onDraw={onDraw}
+              discardTop={discardTop}
               suppressDiscardTop={suppressDiscardTop}
+              popDrawPile={popDrawPile}
             />
           </div>
 

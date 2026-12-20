@@ -56,9 +56,20 @@ export const CARD_FLIGHT_LIFETIME_MS = 640;
 export const CARD_FLIGHT_REDUCED_MS = 220;
 /** Second half of a two-way swap (queen swap / drawn-card swap) starts later. */
 export const CARD_FLIGHT_STAGGER_MS = 60;
+/**
+ * One easing curve per flight segment (source → arc apex → destination).
+ * The first segment starts slowly so the card is visibly picked up from its
+ * source (draw pile, slot, focus stage) instead of teleporting out of it in
+ * the first frames; it keeps moving through the apex and settles gently at
+ * the destination.
+ */
+export const CARD_FLIGHT_EASE: [number, number, number, number][] = [
+  [0.35, 0, 0.75, 0.6],
+  [0.25, 0.4, 0.35, 1],
+];
 export const CARD_FLIGHT_TRANSITION: Transition = {
   duration: CARD_FLIGHT_DURATION_S,
-  ease: [0.2, 0.8, 0.2, 1],
+  ease: CARD_FLIGHT_EASE,
 };
 
 /**

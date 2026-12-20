@@ -68,19 +68,56 @@ export function withFocusRect(
   };
 }
 
+function centeredCardFromRect(
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+): FlightRect {
+  const cardWidth = CARD_SIZES.M.width;
+  const cardHeight = CARD_SIZES.M.height;
+  return {
+    x: left + width / 2 - cardWidth / 2,
+    y: top + height / 2 - cardHeight / 2,
+    width: cardWidth,
+    height: cardHeight,
+  };
+}
+
 /** Convert a seat / own-hand container into a card-sized rect at its centre. */
 function centeredCardRect(element: Element | null): FlightRect | null {
   if (!element) return null;
   const rect = element.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return null;
-  const width = CARD_SIZES.M.width;
-  const height = CARD_SIZES.M.height;
-  return {
-    x: rect.left + rect.width / 2 - width / 2,
-    y: rect.top + rect.height / 2 - height / 2,
-    width,
-    height,
-  };
+  return centeredCardFromRect(rect.left, rect.top, rect.width, rect.height);
+}
+
+/**
+ * The union of an opponent's visible card slots, centred on a card-sized
+ * rect. The desktop seat panel is much wider than the card fan, so landing a
+ * draw on the panel centre (or starting a discard from it) looked detached
+ * from the opponent's cards. Returns null on mobile, where opponent cards
+ * have no DOM slots outside the queen-swap picker.
+ */
+function opponentFanRect(playerId: string): FlightRect | null {
+  if (typeof document === "undefined") return null;
+  const slots = document.querySelectorAll(
+    `[data-card-player="${playerId}"][data-card-index]`,
+  );
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
+  for (const slot of slots) {
+    const rect = slot.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) continue;
+    left = Math.min(left, rect.left);
+    top = Math.min(top, rect.top);
+    right = Math.max(right, rect.right);
+    bottom = Math.max(bottom, rect.bottom);
+  }
+  if (!Number.isFinite(left) || right <= left || bottom <= top) return null;
+  return centeredCardFromRect(left, top, right - left, bottom - top);
 }
 
 function ownHandRect(): FlightRect | null {
@@ -94,8 +131,11 @@ function ownHandRect(): FlightRect | null {
 function seatRect(playerId: string, youId: string): FlightRect | null {
   if (playerId === youId) return ownHandRect();
   if (typeof document === "undefined") return null;
-  return centeredCardRect(
-    document.querySelector(`[data-seat-player="${playerId}"]`),
+  return (
+    opponentFanRect(playerId) ??
+    centeredCardRect(
+      document.querySelector(`[data-seat-player="${playerId}"]`),
+    )
   );
 }
 

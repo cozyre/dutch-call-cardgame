@@ -14,13 +14,20 @@ Running document for every change after the v1 baseline. The architecture contra
 ## Verified baseline
 
 - **Stage:** v1.2 shipped (Phases 0–7 complete) + board overlay/card-flight follow-up + practice upgrade/table copy (2026-12-16) + bot pace/announcement/timer follow-up (2026-12-17) + Tailwind-authored motion ruleset (2026-12-17) + **Phase 8 Step 1 (Motion card animation, 2026-12-19, branch `dev`)** + **Phase 8 Step 2 (Motion card flights + 2026-12-20 polish, branch `dev`)**.
-- **Tests:** 313 vitest cases pass across 21 files.
+- **Tests:** 314 vitest cases pass across 21 files.
 - **Checks:** `npm run lint` clean · `npx tsc --noEmit` clean · `npm run build` clean (`/dev/cards` emitted as a static route) · `npm run bench` (1000 games, 0 violations) clean · `npm run sim` (5/5, 0 leaks) clean · motion-contract tests updated for Motion flights.
 - **Uncommitted state:** working tree sits on `dev` (branched from `main` after `2dc82eb phase 5 complete`) and carries the Phase 6 polish + Phase 7 patch + the 2026-12-16 practice/copy changes + the 2026-12-17 motion ruleset change + the 2026-12-19 Phase 8 Step 1 and Step 2 work (including `package.json`/lock with `motion` 15.0.3); preserve all of it when committing.
 
 ---
 
 ## Change log
+
+### 2026-12-20 — Game-over table announcement + announcement motion polish
+
+- **Game over in the overlay list:** `tableAnnouncementFor` now handles `view.phase === "over"` (before the playing guard) with title `"Game over!"` and a detail from `gameOverAnnouncementDetail`: `<winner> wins — lowest total N points.`, `<winner> emptied their grid — instant win.`, `<names> tie for the win — N points.`, or `Check the final standings.` when there is no result. `GameBoard` prioritizes game over over any lingering event announcement, clears `eventAnnouncement` when entering `over`, and keys the overlay as `over-${stepKey}` so it re-triggers on every finish, including rematches (the previous playing step key always changes between games).
+- **Overlay animation/lifecycle (`TableAnnouncement.tsx`):** replaced the single `visible` boolean with `in → out → gone` phases. The band now fades/slides in (`--animate-announcement-in`, 240 ms) instead of scaling the full-width bar from 0.86, the title pops subtly (`pop-in` softened to 0.9 → 1.03 → 1), the detail rises in with a short delay (`--animate-announcement-detail`, 360 ms), and after the 2.2 s hold the band fades/slides out (`--animate-announcement-out`, 180 ms) before unmounting. Exported `ANNOUNCEMENT_HOLD_MS` / `ANNOUNCEMENT_EXIT_MS` / `ANNOUNCEMENT_TOTAL_MS`; `GameBoard` uses the total lifetime for event announcements so the exit is never cut off. All new utilities carry `motion-reduce:animate-none`.
+- **Tests/docs:** `game-ui.test.ts` adds game-over announcement cases (winner, tie, instant win, missing result). `AGENTS.md` status/components updated; this file. Total 314 vitest cases / 21 files.
+- **Verified:** `npm test` (314 pass), `npm run lint`, `npx tsc --noEmit`, `npm run build` all clean.
 
 ### 2026-12-20 — Phase 8 Step 2 polish: slower flights + serial flight queue / action hold
 

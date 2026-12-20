@@ -207,8 +207,10 @@ export function flightGeometry(
   const dx = toX - fromX;
   const dy = toY - fromY;
   const distance = Math.hypot(dx, dy);
-  // A longer throw lifts higher; short swaps still get a clear arc.
-  const lift = arc ? Math.min(150, Math.max(48, distance * 0.18 + 24)) : 0;
+  // A longer throw lifts higher; short swaps still get a clear arc. Keep the
+  // lift modest so a draw from the center pile to an opponent reads as a
+  // path from the pile to their cards, not a hop across the whole table.
+  const lift = arc ? Math.min(96, Math.max(28, distance * 0.14 + 16)) : 0;
   const targetScale = from.width > 0 ? to.width / from.width : 1;
   return {
     dx,

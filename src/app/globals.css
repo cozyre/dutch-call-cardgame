@@ -79,6 +79,9 @@
   --animate-penalty: penalty-in 420ms var(--ease-out-snap) both;
   --animate-wrong-shake: wrong-shake 220ms var(--ease-out-snap);
   --animate-pop-in: pop-in 320ms var(--ease-out-snap) both;
+  --animate-announcement-in: announcement-in 240ms var(--ease-out-snap) both;
+  --animate-announcement-out: announcement-out 180ms ease-in both;
+  --animate-announcement-detail: announcement-detail 360ms var(--ease-out-snap) both;
   --animate-timer-danger: timer-danger 600ms ease-in-out infinite alternate;
 
   @keyframes pile-pop {
@@ -123,15 +126,49 @@
   @keyframes pop-in {
     0% {
       opacity: 0;
-      transform: scale(0.86);
+      transform: scale(0.9);
     }
     60% {
       opacity: 1;
-      transform: scale(1.04);
+      transform: scale(1.03);
     }
     100% {
       opacity: 1;
       transform: scale(1);
+    }
+  }
+
+  @keyframes announcement-in {
+    from {
+      opacity: 0;
+      transform: translateY(-10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes announcement-out {
+    from {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.99);
+    }
+  }
+
+  @keyframes announcement-detail {
+    0%,
+    18% {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0);
     }
   }
 
