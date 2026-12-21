@@ -86,7 +86,7 @@ export function GameMenu({
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={openMenu}
-        className="inline-flex h-12 w-12 items-center justify-center rounded-pill border border-glaze/30 bg-raised text-tile transition-colors hover:bg-tile/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oranje"
+        className="inline-flex h-12 w-12 items-center justify-center rounded-pill border border-glaze/30 bg-raised text-tile transition-colors motion-reduce:transition-none hover:bg-tile/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oranje"
       >
         <svg
           aria-hidden="true"
@@ -121,7 +121,7 @@ export function GameMenu({
                 type="button"
                 aria-label="Close menu"
                 onClick={closeMenu}
-                className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-pill text-glaze transition-colors hover:bg-tile/5 hover:text-tile focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oranje"
+                className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-pill text-glaze transition-colors motion-reduce:transition-none hover:bg-tile/5 hover:text-tile focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oranje"
               >
                 <svg
                   aria-hidden="true"

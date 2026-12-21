@@ -2,7 +2,7 @@
 
 Companion to `Dutch_Call_PRD.md` (product/rules source of truth) and `AGENTS.md` (repo conventions).
 
-**Version:** **v1.1** — baseline shipped 2026-12-15 (Phases 0–7 complete); amended 2026-12-16 with the secret 6-penalty-per-window cap (A3/A24). See `handover_task.md` for the verified baseline and change log.
+**Version:** **v1.5** — baseline shipped 2026-12-15 (Phases 0–7 complete); amended 2026-12-16 with the secret 6-penalty-per-window cap (A3/A24); amended 2026-12-17 with the Tailwind-authored motion ruleset and per-element `motion-reduce:` variants (no global media query); amended 2026-12-19 (Phase 8 Step 1) with opaque card `publicId`/`cardId` projections and Motion-owned card choreography; amended 2026-12-19 (Phase 8 Step 2) with Motion event-driven card flights replacing the legacy CSS ghost layer; amended 2026-12-20 (Phase 8 Step 2 polish) with slower 460 ms flights and a serial one-batch-at-a-time flight queue that holds inputs until it drains. See `handover_task.md` for the verified baseline and change log.
 
 **Purpose:** this file is the v1 build plan and architecture contract for the game. It contains the build order, the exact module boundaries, the type contracts every layer codes against, and the resolved rule ambiguities. An agent should be able to start at Phase 0 and work straight through without re-deriving any design decisions.
 
@@ -116,10 +116,11 @@ export type Suit = "S" | "H" | "D" | "C";
 export type Rank = "A" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "J" | "Q" | "K";
 
 export interface Card {
-  id: string;   // globally unique across decks: "d0-H-A"
-  deck: number; // deck index, 0..deckCount-1
+  id: string;       // globally unique across decks: "d0-H-A"
+  deck: number;     // deck index, 0..deckCount-1
   suit: Suit;
   rank: Rank;
+  publicId: string; // opaque client identity, minted from the game RNG after the deal shuffle
 }
 
 export type CardId = string;
@@ -200,11 +201,13 @@ export interface Standing {
   name: string;
   total: number;
   cardCount: number;
-  grid: { rank: Rank; suit: Suit; value: number }[];
+  grid: { cardId: string; rank: Rank; suit: Suit; value: number }[];
   isWinner: boolean;
   wonOutright: boolean;       // emptied their grid → instant win
 }
 ```
+
+> **Amendment (Phase 8, 2026-12-19).** `Card.publicId` is a stable opaque id minted by `assignPublicIds(cards, rngState)` **after** the deal shuffle (two RNG draws per card, independent of rank/suit/deck); it travels with the card through every move. `buildDeck` leaves it `""` until a deal stamps it; `testkit.card` stamps a synthetic `k…x` id. `Standing.grid[]` carries `cardId` so the results screen can key every revealed card by identity, never by array index.
 
 ### 4.2 Actions — the *only* thing a client may send
 
@@ -267,10 +270,10 @@ export interface GameView {
   drawPileCount: number;
   discardPileCount: number;
   serverNow: number;
-  discardTop: { rank: Rank; suit: Suit; value: number } | null;
+  discardTop: { cardId: string; rank: Rank; suit: Suit; value: number } | null;
   players: { id: PlayerId; name: string; seat: number; isHost: boolean; connected: boolean; cardCount: number; disconnectedAt: number | null }[];
   myGrid: GridCardView[];
-  drawnCard: { rank: Rank; suit: Suit; value: number } | null;
+  drawnCard: { cardId: string; rank: Rank; suit: Suit; value: number } | null;
   matchWindow: {
     rank: Rank;
     deadlineAt: number;
@@ -310,10 +313,13 @@ export interface GameView {
 
 export interface GridCardView {
   index: number;
+  cardId: string;
   revealed: { rank: Rank; suit: Suit; value: number } | null;
   revealedUntil: number | null;
 }
 ```
+
+> **Amendment (Phase 8 Step 1, 2026-12-19).** Opaque card identities for animation: `GameView` projects `cardId` on the viewer's `myGrid[]`, own `drawnCard`, `discardTop`, and `Standing.grid[]` (identity only — opponents' grids stay count-only and the draw pile is never projected). IDs never encode rank/suit/deck and hidden cards never reveal an id; `view.test.ts` leak tests assert the `^k[0-9a-z]+$` shape. React keys/layoutIds use `cardId`, never the grid index.
 
 > **Amendment (Phase 2).** `queenResolverId` was added: during `awaitQueenSwap` it names the player who must resolve the swap now. Without it the UI would have to guess whose turn it is to answer the "swap two cards?" prompt. It is `null` in every other step.
 
@@ -677,7 +683,7 @@ Implementations: `SocketGameClient` (real) and `LocalGameClient` (`src/lib/clien
 > - **Selection fix.** The selected swap slot is server-held (`GameView.selectedIndex`); tapping it again sends the new `clearSelection` action, so a tap toggles. Queen picks toggle too (tap again to un-pick). The UI state machine was audited: peek, choice/swap, burn, queen and decline each own their states, and no local selection survives a step change (the surface is keyed by the step identity).
 > - **Match window 20 s + No match.** `MATCH_WINDOW_MS = 20_000`; the banner shows the clock and progress, and **No match** is irreversible. The window closes when `pendingInMatchWindow` is empty; the timer still closes it with pending players. Disconnects and forfeits are auto-resolved (`reason: "system"`). **No other client learns the wrong-burned card**: the event emits `rank: null`; the burner alone gets an 8 s private `wrongMatch` reveal, displayed for ~3 s and re-hidden before the server window ends. (Phase 7 finalized the model as `matchDoneBy` / `matchAttempts` / `finishMatching` and `gridVersion` — see §11a and A17/A21/A23/A24.)
 > - **Peek visibility.** `activePeeks` projects `{playerId, targetPlayerId, cardIndex, until, kind}` only. A seat shows an eye badge + "peeking card N" and the opponent grid slot glows; no card identity is serialised.
-> - **Motion.** CSS keyframes in `@theme` (`card-enter`, `pile-pop`, `card-reveal`, `peek-pulse`, `penalty-in`) for draw, discard, peek reveal, opponent peek glow and penalty entrance; Phase 7 adds the drawn-card zoom, wrong-match shake and fixed ghost-card flights. `prefers-reduced-motion` collapses every animation/transition to instant — the server remains the timing authority, so reduced motion never delays an action or hides a card. Sound is still out of scope.
+> - **Motion.** Card choreography uses Motion (`motion/react`, Phase 8 Step 1/2): the shared `<Card>` owns the 3D flip and selection lift, `DrawnCardFocus` owns the draw→focus flight/tilt, and `CardFlights` (`useCardFlights` + `CardFlightsLayer`, with pure-ish mapping in `card-flight-specs.ts`, DOM anchor resolution in `card-flight-dom.ts`, and the serial batch queue in `card-flight-queue.ts`) owns the event-driven Step 2 flights — opponent draw, discard, drawn-card swap (out face-up to discard, in face-down to the slot), correct burn, penalty, and queen swap — 460 ms each with landing-target suppression (active + queued), one event batch in the air at a time (later events wait in order), an input hold while any flight is active or queued (`landings.busy`), and a short opacity-fade fallback for reduced motion; timings live in `src/components/card/card-motion.ts` and roots wrap in `<MotionConfig reducedMotion="user">`. Everything else is Tailwind-authored: `--animate-*` tokens + their `@keyframes` only inside `@theme` (`pile-pop`, `animate-pulse` for the opponent peek glow, `penalty-in`, `wrong-shake`, `pop-in`, `timer-danger`); the old CSS ghost layer and its keyframes are retired. Reduced motion is per element via `motion-reduce:animate-none` / `motion-reduce:transition-none` plus Motion's `reducedMotion="user"` (no global media query; enforced by `motion-contract.test.ts`) — the server remains the timing authority, so reduced motion never delays an action or hides a card. Sound is still out of scope.
 >
 > Verified: 245 vitest cases, lint, tsc, production build and `npm run sim` (5/5 games, 0 leaks) all clean.
 
@@ -699,7 +705,8 @@ Implementations: `SocketGameClient` (real) and `LocalGameClient` (`src/lib/clien
 - **Table-centric layout.** `GameHeader` (menu, headline, timer), `OpponentRail`, `CenterPiles`, compact status/match strip, then your hand. Mobile stays one screen (`h-dvh`; `useIsShortScreen` compacts cards; the surface can scroll instead of clipping edge cases). Desktop/tablet (`≥768`) uses the same table layout with compact overlapping opponent fans; the arc widens at `≥1024`. Room code + invite copy, settings, How to play, activity log and Leave (with inline confirmation) live in `GameMenu` (native `<dialog>`).
 - **Notifications.** Mobile/tablet use `ToastStack` (non-blocking, max 2 visible, 3.5 s auto-dismiss, tap to dismiss, duplicate merging, persistent connection toast). Desktop (`≥1024`) adds a collapsed `ActivityDrawer` with unread count and larger-text log; the same log is available in the menu on every size.
 - **Peek announcement.** `PeekAnnouncement` shows the large "Everyone can peek!" overlay at `setupPeek` and when `awaitPeek` starts with tokens (`peekAnnouncementFor`). It is non-modal (`pointer-events-none`), auto-dismisses after 2.2 s, and dismisses on the first tap/key without swallowing that tap. Jack discard/correct-burn share copy mentions that everyone can peek when the window closes. How to Play step 3 now documents repeat attempts, wrong-match private peek + penalty, irreversible No match and the 20 s window.
-- **Motion.** CSS keyframes only (`globals.css` `@theme`): card draw/discard entrance, drawn-card zoom, discard land, pile pop, reveal flip, opponent peek glow, penalty drop-in, wrong-match shake, plus `CardFlightLayer` ghost-card flights driven by `client.onEvent` (`card-flights.ts` pure mapping, fixed layer; skipped entirely for `prefers-reduced-motion`; 260 ms flights, 40 ms arc stagger; event-driven so an initial/reconnect view never animates and state is never delayed).
+- **Motion (Phase 8 Step 1).** Card choreography is Motion (`motion/react`): shared `<Card>` (outer layout/lift wrapper + inner 3D flip, opaque `cardId` identity, stable overlay button), `DrawnCardFocus` draw→focus flight/flip/grow/tilt in a top-level focus stage over a `z-30` scrim (hand and turn timer stay bright at `z-40`), `MotionConfig reducedMotion="user"`. Other overlays stay Tailwind-authored (`globals.css` `@theme` `--animate-*` tokens + `@keyframes`, per-element `motion-reduce:animate-none`/`transition-none`). `src/app/motion-contract.test.ts` guards the remaining CSS ruleset and warns on raw CSS animation.
+- **Motion (Phase 8 Step 2).** Event-driven card flights moved to Motion: `card-flight-specs.ts` (pure `flightSpecsForEvent` mapping + `flightGeometry` arc/scale/rotation), `card-flight-dom.ts` (pre-action focus/selected-slot snapshots with 2 s slot TTL, live DOM anchor resolution with seat/own-hand fallbacks), and `card-flight-queue.ts` (pure serial batch queue) feed `CardFlights.tsx` (`useCardFlights` + `CardFlightsLayer` at `z-[55]`, mounted in `GameBoard`). Flights resolve after the accompanying view commits (`useLayoutEffect` + one rAF retry; covers both server view-then-event and local event-then-view orderings) and suppress their landing card (discard top / viewer's own swapped-in slots) until the ghost arrives; suppression also covers queued batches so landings never flash before their flight. Only one event batch is active at a time: later events (multi-burn match windows, chained queen swaps, fast bot turns) wait in order and start when the active batch lands, and `landings.busy` holds inputs until the whole queue is empty (460 ms flight duration, 640 ms fail-safe lifetime, 60 ms swap stagger). `DrawnCardFocus` reports `onFocusRect` so timeout discards keep a source after unmount. Legacy `CardFlightLayer.tsx`, `card-flights.ts`, `card-flights.test.ts` and the `card-enter`/`card-zoom`/`card-land`/`card-reveal`/`card-flight`/`card-flight-arc` CSS tokens/keyframes are deleted. `/dev/cards` gained Step 2 triggers (Opponent discard, Opponent swap; Draw & focus → Discard/Swap) and holds its triggers while the queue is busy. No Figma frame exists for the focus stage; approved divergence: focus card size min(60vw, 320px) clamped to the header/hand band, caption `"4 of hearts, 4 points"`, Swap + Discard docked below the card, desktop fine-pointer cursor tilt, `/dev/cards` lab available in production for device testing. Step 3 (hand gap close) is not yet implemented.
 - **New/changed UI modules:** `GameBoard`, `GameHeader`, `GameMenu`, `StatusStrip`, `DrawnCardOverlay`, `MatchBanner`, `PeekAnnouncement`, `ToastStack`, `ActivityDrawer`, `CardFlightLayer`, `card-flights.ts`, `ChipButton`, `OpponentRail`, `CenterPiles`, `PlayerGrid`, `CardSlot`, `ConnectionBanner`, `game-ui.ts` (+ tests), `use-now.ts` (`useIsWide`, `useIsShortScreen`), `globals.css`. `HowToPlayDialog`/`HowToPlayButton` updated.
 
 **Recorded implementations / open decisions to confirm**

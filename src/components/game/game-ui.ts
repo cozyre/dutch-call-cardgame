@@ -411,13 +411,13 @@ export function wrongBurnCopy(): string {
   return "Wrong guess — tap another card to try again";
 }
 
-/** Short description of the drawn card shown in the overlay. */
+/** Name + points under the focused drawn card, e.g. "4 of hearts, 4 points". */
 export function drawnCardSummary(
   rank: Rank,
   suit: Suit,
   value: number,
 ): string {
-  return `${cardName(rank, suit)} · ${value} point${value === 1 ? "" : "s"}`;
+  return `${cardName(rank, suit)}, ${value} point${value === 1 ? "" : "s"}`;
 }
 
 /**
@@ -527,9 +527,10 @@ export function statusCopy(view: GameView, queenPicks: Target[]): string | null 
 
 /**
  * The large table announcement: shown when the viewer enters the setup peek
- * or a peek phase they have tokens for, and whenever the queen-swap phase
- * starts. The overlay itself is non-modal and auto-dismisses; this helper
- * only decides when it is relevant and what it says.
+ * or a peek phase they have tokens for, whenever the queen-swap phase starts,
+ * and when the game finishes. The overlay itself is non-modal and
+ * auto-dismisses; this helper only decides when it is relevant and what it
+ * says.
  *
  * The peek copy always states how many cards may be peeked, because Jack
  * tokens stack: two discarded Jacks before the phase opens mean two cards.
@@ -539,6 +540,9 @@ export function statusCopy(view: GameView, queenPicks: Target[]): string | null 
 export function tableAnnouncementFor(
   view: GameView,
 ): { title: string; detail: string } | null {
+  if (view.phase === "over") {
+    return { title: "Game over!", detail: gameOverAnnouncementDetail(view.result) };
+  }
   if (view.phase !== "playing") return null;
   if (view.stepKind === "setupPeek") {
     return {
@@ -583,6 +587,22 @@ export function tableAnnouncementFor(
     };
   }
   return null;
+}
+
+function gameOverAnnouncementDetail(standings: GameView["result"]): string {
+  const rows = standings ?? [];
+  const winners = rows.filter((standing) => standing.isWinner);
+  if (winners.length === 0) return "Check the final standings.";
+  const lowest = Math.min(...winners.map((winner) => winner.total));
+  const points = `${lowest} point${lowest === 1 ? "" : "s"}`;
+  if (winners.length === 1) {
+    const winner = winners[0]!;
+    return winner.wonOutright
+      ? `${winner.name} emptied their grid — instant win.`
+      : `${winner.name} wins — lowest total ${points}.`;
+  }
+  const names = winners.map((winner) => winner.name).join(" & ");
+  return `${names} tie for the win — ${points}.`;
 }
 
 function peekDetail(tokens: number): string {

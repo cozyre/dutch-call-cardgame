@@ -69,7 +69,7 @@ export function ActivityDrawer({ items }: { items: ToastItem[] }) {
                 setSeen(items.length);
                 setOpen(false);
               }}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-pill text-glaze transition-colors hover:bg-tile/5 hover:text-tile focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oranje"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-pill text-glaze transition-colors motion-reduce:transition-none hover:bg-tile/5 hover:text-tile focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oranje"
             >
               <svg
                 aria-hidden="true"
@@ -99,7 +99,7 @@ export function ActivityDrawer({ items }: { items: ToastItem[] }) {
             setSeen(items.length);
             setOpen((value) => !value);
           }}
-          className="inline-flex h-12 items-center gap-2 rounded-pill border border-glaze/20 bg-raised px-4 text-label font-semibold text-tile shadow-lg shadow-ink/60 transition-colors hover:bg-tile/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oranje"
+          className="inline-flex h-12 items-center gap-2 rounded-pill border border-glaze/20 bg-raised px-4 text-label font-semibold text-tile shadow-lg shadow-ink/60 transition-colors motion-reduce:transition-none hover:bg-tile/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oranje"
         >
           Activity
           {!open && unread > 0 ? (

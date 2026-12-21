@@ -542,7 +542,11 @@ describe("repeat match attempts over sockets", () => {
     const room = roomOf(code);
     const state = room.state;
     if (!state) throw new Error("no game state");
-    const card = (id: string, rank: Rank, suit: Suit) => ({ id, deck: 0, rank, suit });
+    let cardSeq = 0;
+    const card = (id: string, rank: Rank, suit: Suit) => {
+      cardSeq += 1;
+      return { id, deck: 0, rank, suit, publicId: `k${cardSeq.toString(36)}t` };
+    };
     state.step = { kind: "matchWindow", rank: "7", deadlineAt: Date.now() + 20_000 };
     state.matchDoneBy = [];
     state.matchAttempts = [];

@@ -24,6 +24,7 @@ export function standings(state: GameState): Standing[] {
     total: gridTotal(player.grid),
     cardCount: player.grid.length,
     grid: player.grid.map((card) => ({
+      cardId: card.publicId,
       rank: card.rank,
       suit: card.suit,
       value: cardValue(card),

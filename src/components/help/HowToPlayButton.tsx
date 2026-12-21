@@ -61,7 +61,7 @@ export function HowToPlayButton({
         onClick={openDialog}
         className={cn(
           "inline-flex shrink-0 items-center justify-center gap-2 rounded-pill",
-          "transition-colors duration-150",
+          "transition-colors duration-150 motion-reduce:transition-none",
           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oranje",
           APPEARANCES[appearance],
           className,

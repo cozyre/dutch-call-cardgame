@@ -7,11 +7,8 @@ import { ChipButton } from "./ChipButton";
 interface StatusStripProps {
   view: GameView;
   queenPicks: Target[];
-  /** Whether the drawn-card action sheet is currently open. */
-  drawnOpen: boolean;
-  /** An action is in flight; lock the chips until the next view/error. */
+  /** Busy (pending action or card animation) — hold the chips until it clears. */
   pending: boolean;
-  onOpenDrawn: () => void;
   onDutchCall: () => void;
   onQueenSwap: () => void;
   onDeclineQueen: () => void;
@@ -19,16 +16,15 @@ interface StatusStripProps {
 
 /**
  * The compact context bar above the hand: what is happening / what to do,
- * plus only the small chips that cannot live on a card or pile (reopen the
- * drawn card, Dutch Call, queen confirm / skip). The draw pile and cards own
- * the primary interactions; the match window uses <MatchBanner>.
+ * plus only the small chips that cannot live on a card or pile (Dutch Call,
+ * queen confirm / skip). The draw pile and cards own the primary
+ * interactions; the match window uses <MatchBanner>, and the drawn-card
+ * actions live in the focus stage (`DrawnCardFocus`).
  */
 export function StatusStrip({
   view,
   queenPicks,
-  drawnOpen,
   pending,
-  onOpenDrawn,
   onDutchCall,
   onQueenSwap,
   onDeclineQueen,
@@ -36,22 +32,16 @@ export function StatusStrip({
   if (view.stepKind === "matchWindow") return null;
 
   const copy = statusCopy(view, queenPicks);
-  const mine = view.turnPlayerId === view.youId && view.phase === "playing";
-  const showDrawnChip =
-    view.stepKind === "awaitChoice" &&
-    mine &&
-    view.drawnCard !== null &&
-    !drawnOpen;
   const showDutch = view.canDutchCall;
   const queenResolver =
     view.stepKind === "awaitQueenSwap" && view.queenResolverId === view.youId;
 
-  if (!copy && !showDrawnChip && !showDutch && !queenResolver) return null;
+  if (!copy && !showDutch && !queenResolver) return null;
 
   return (
     <section
       aria-label="Turn status"
-      className="mx-auto flex w-full max-w-[720px] min-h-11 items-center gap-2 rounded-panel bg-raised px-3 py-2 md:px-4"
+      className="mx-auto flex min-h-11 w-full max-w-[720px] items-center gap-2 rounded-panel bg-raised px-3 py-2 md:px-4"
     >
       {copy ? (
         <p
@@ -65,17 +55,8 @@ export function StatusStrip({
       )}
 
       <div className="flex shrink-0 items-center gap-1.5">
-        {showDrawnChip ? (
-          <ChipButton
-            variant="primary"
-            onClick={onOpenDrawn}
-            aria-label="Show drawn card actions"
-          >
-            Show card
-          </ChipButton>
-        ) : null}
         {showDutch ? (
-          <ChipButton variant="accent" onClick={onDutchCall}>
+          <ChipButton variant="accent" onClick={onDutchCall} disabled={pending}>
             Dutch Call
           </ChipButton>
         ) : null}

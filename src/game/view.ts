@@ -32,10 +32,11 @@ export function projectView(state: GameState, playerId: PlayerId, now: number): 
       if (!reveal || entry.until > reveal.until) reveal = entry;
     }
     if (!reveal) {
-      return { index, revealed: null, revealedUntil: null };
+      return { index, cardId: card.publicId, revealed: null, revealedUntil: null };
     }
     return {
       index,
+      cardId: card.publicId,
       revealed: { rank: card.rank, suit: card.suit, value: cardValue(card) },
       revealedUntil: reveal.until,
     };
@@ -76,7 +77,12 @@ export function projectView(state: GameState, playerId: PlayerId, now: number): 
 
   const drawnCard =
     step.kind === "awaitChoice" && isActivePlayer
-      ? { rank: step.drawn.rank, suit: step.drawn.suit, value: cardValue(step.drawn) }
+      ? {
+          cardId: step.drawn.publicId,
+          rank: step.drawn.rank,
+          suit: step.drawn.suit,
+          value: cardValue(step.drawn),
+        }
       : null;
 
   return {
@@ -89,7 +95,12 @@ export function projectView(state: GameState, playerId: PlayerId, now: number): 
     discardPileCount: state.discardPile.length,
     serverNow: now,
     discardTop: discardTop
-      ? { rank: discardTop.rank, suit: discardTop.suit, value: cardValue(discardTop) }
+      ? {
+          cardId: discardTop.publicId,
+          rank: discardTop.rank,
+          suit: discardTop.suit,
+          value: cardValue(discardTop),
+        }
       : null,
     players: state.players.map((player) => ({
       id: player.id,

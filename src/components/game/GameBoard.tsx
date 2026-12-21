@@ -1,15 +1,22 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MotionConfig } from "motion/react";
 import type { ConnectionStatus, GameClient } from "@/lib/client/game-client";
-import type { GameEvent, GameView, Target } from "@/game/types";
+import type { Action, GameEvent, GameView, Target } from "@/game/types";
 import type { LobbyView } from "@/server/protocol";
 import { cn } from "@/lib/format";
 import { ActivityDrawer } from "./ActivityDrawer";
-import { CardFlightLayer } from "./CardFlightLayer";
 import { CenterPiles } from "./CenterPiles";
 import { ConnectionBanner } from "./ConnectionBanner";
-import { DrawnCardOverlay } from "./DrawnCardOverlay";
+import { CardFlightsLayer, useCardFlights } from "./CardFlights";
+import {
+  captureFlightSources,
+  withFocusRect,
+  type FlightSources,
+} from "./card-flight-dom";
+import type { FlightRect } from "./card-flight-specs";
+import { DrawnCardFocus } from "./DrawnCardFocus";
 import { DutchCallDialog } from "./DutchCallDialog";
 import { GameHeader } from "./GameHeader";
 import { GameMenu } from "./GameMenu";
@@ -18,7 +25,7 @@ import { OpponentRail } from "./OpponentRail";
 import { PlayerGrid } from "./PlayerGrid";
 import { ResultsScreen } from "./ResultsScreen";
 import { StatusStrip } from "./StatusStrip";
-import { TableAnnouncement } from "./TableAnnouncement";
+import { ANNOUNCEMENT_TOTAL_MS, TableAnnouncement } from "./TableAnnouncement";
 import { ToastStack } from "./ToastStack";
 import {
   compactMobileOwnGridSpec,
@@ -108,6 +115,129 @@ export function GameBoard({
     viewRef.current = view;
   });
 
+  /* ------------------------------------------------------------ */
+  /* card flights (Phase 8, Step 2)                               */
+  /* ------------------------------------------------------------ */
+
+  // Pre-action source rects (focus card, clicked/selected hand slot) survive
+  // the view update that removes/replaces those DOM nodes; the flight hook
+  // resolves destination anchors after the accompanying view commits.
+  const flightSourcesRef = useRef<FlightSources | null>(null);
+  const { flights, landings, dismiss: dismissFlight } = useCardFlights(
+    client,
+    view.youId,
+    flightSourcesRef,
+  );
+  const captureSources = useCallback(
+    (selectedIndex: number | null) => {
+      flightSourcesRef.current = captureFlightSources(
+        viewRef.current.youId,
+        selectedIndex,
+      );
+    },
+    [],
+  );
+  const handleFocusRect = useCallback((rect: FlightRect) => {
+    flightSourcesRef.current = withFocusRect(flightSourcesRef.current, rect);
+  }, []);
+
+  // Keep the discard pile's previous top card visible while a discard flight
+  // is active or queued: the new top is already in the view, but hiding it
+  // blanked the whole pile for the duration of the flight queue. Only the
+  // very first discard (no previous top) hides its landing card.
+  const [lastVisibleDiscard, setLastVisibleDiscard] =
+    useState<GameView["discardTop"]>(null);
+  useEffect(() => {
+    if (landings.discard) return;
+    setLastVisibleDiscard((previous) =>
+      previous?.cardId === view.discardTop?.cardId
+        ? previous
+        : view.discardTop,
+    );
+  }, [landings.discard, view.discardTop]);
+  const shownDiscardTop =
+    landings.discard && lastVisibleDiscard
+      ? lastVisibleDiscard
+      : view.discardTop;
+  const hideShownDiscard = landings.discard && !lastVisibleDiscard;
+
+  // The draw pile pops when its count changes, not whenever the keyed
+  // surface remounts on a step change (an opponent discarding used to make
+  // the draw pile pulse too).
+  const previousDrawCountRef = useRef(view.drawPileCount);
+  const [popDrawPile, setPopDrawPile] = useState(false);
+  useEffect(() => {
+    const previous = previousDrawCountRef.current;
+    previousDrawCountRef.current = view.drawPileCount;
+    if (previous === view.drawPileCount) return;
+    setPopDrawPile(true);
+    const timer = setTimeout(() => setPopDrawPile(false), 260);
+    return () => clearTimeout(timer);
+  }, [view.drawPileCount]);
+
+  /* ------------------------------------------------------------ */
+  /* action lock + draw-focus stage (Phase 8, Step 1)              */
+  /* ------------------------------------------------------------ */
+
+  // Server-pending action: set when the viewer dispatches an action and
+  // cleared on the next error. A fresh view drops it automatically
+  // (`pendingView !== view`); pendingView is also reset on the next action.
+  const [pendingView, setPendingView] = useState<GameView | null>(null);
+  const ownPending = pendingView === view;
+
+  // The view from which this viewer sent `draw`. When the resulting focus
+  // view arrives, this flag tells the focus stage to play the lift/flip/grow
+  // entrance; a mount mid-awaitChoice (reconnect) has it null and stays
+  // settled. Cleared once the entrance finishes (or on refusal).
+  const [pendingDrawView, setPendingDrawView] = useState<GameView | null>(null);
+  const clearPendingDraw = useCallback(() => setPendingDrawView(null), []);
+  useEffect(() => {
+    const unsubscribe = client.onError(() => {
+      setPendingView(null);
+      setPendingDrawView(null);
+    });
+    return unsubscribe;
+  }, [client]);
+
+  // Focus mode is purely derived from the view: the active viewer is in
+  // awaitChoice, so only they ever hold a drawnCard. Nothing is dimmed for
+  // the other seats — they see the normal table while the actor focuses.
+  const drawn = view.drawnCard;
+  const focusMode =
+    view.phase === "playing" &&
+    view.stepKind === "awaitChoice" &&
+    view.turnPlayerId === view.youId &&
+    drawn !== null;
+  const focusEntering = focusMode && pendingDrawView !== null;
+  // Inputs stay locked while an action is pending, while the drawn card is
+  // still moving to focus, or while any card flight is active or queued —
+  // the next operation waits until the animation queue has drained.
+  const locked =
+    ownPending || (focusMode && pendingDrawView !== null) || landings.busy;
+
+  // Swap/Discard live here (not in the keyed GameSurface) because the focus
+  // stage stays mounted across the surface's step remount. Same server
+  // actions and guards as before — the board never decides a rule.
+  const sendDrawnAction = (action: Action) => {
+    if (locked) return;
+    setPendingView(view);
+    client.send(action);
+  };
+  const onSwapDrawn = () => {
+    if (view.selectedIndex === null || !view.canSwapDrawn) return;
+    captureSources(view.selectedIndex);
+    sendDrawnAction({
+      type: "swapDrawn",
+      cardIndex: view.selectedIndex,
+      gridVersion: view.myGridVersion,
+    });
+  };
+  const onDiscardDrawn = () => {
+    if (!view.canDiscardDrawn) return;
+    captureSources(view.selectedIndex);
+    sendDrawnAction({ type: "discardDrawn" });
+  };
+
   useEffect(() => {
     const pushToast = (message: string, tone: ToastItem["tone"]) => {
       toastId.current += 1;
@@ -178,7 +308,8 @@ export function GameBoard({
 
   // A rematch restarts the game without remounting the board (plan §10), so
   // the new deal starts with an empty feed and toast stack — not the previous
-  // round's events.
+  // round's events. Entering game over also drops any lingering event
+  // announcement so "Game over!" owns the table overlay immediately.
   const prevPhase = useRef(view.phase);
   useEffect(() => {
     if (prevPhase.current === "over" && view.phase !== "over") {
@@ -187,15 +318,21 @@ export function GameBoard({
       setRematchPending(false);
       setEventAnnouncement(null);
       setQueenSwapNonce(0);
+    } else if (prevPhase.current !== "over" && view.phase === "over") {
+      setEventAnnouncement(null);
     }
     prevPhase.current = view.phase;
   }, [view.phase]);
 
-  // Event announcements share the table overlay's 2.2 s lifetime; once it is
-  // gone the step-driven announcement (if any) can take over again.
+  // Event announcements share the table overlay's lifetime (including its
+  // short exit animation); once gone the step-driven announcement can take
+  // over again.
   useEffect(() => {
     if (!eventAnnouncement) return;
-    const timer = setTimeout(() => setEventAnnouncement(null), 2_200);
+    const timer = setTimeout(
+      () => setEventAnnouncement(null),
+      ANNOUNCEMENT_TOTAL_MS,
+    );
     return () => clearTimeout(timer);
   }, [eventAnnouncement]);
 
@@ -226,20 +363,31 @@ export function GameBoard({
   // The table overlay lives here, not in the keyed GameSurface: the Dutch
   // Call event arrives in the same update that advances the step, and a
   // surface remount would unmount its listener before the overlay renders.
+  // Game over takes priority over any lingering event announcement so it
+  // appears on every finish (including rematches).
   const stepAnnouncement = tableAnnouncementFor(view);
-  const announcement = eventAnnouncement
-    ? {
-        key: `event-${eventAnnouncement.id}`,
-        title: eventAnnouncement.title,
-        detail: eventAnnouncement.detail,
-      }
-    : stepAnnouncement
-      ? {
-          key: `step-${stepKey}-${queenSwapNonce}`,
-          title: stepAnnouncement.title,
-          detail: stepAnnouncement.detail,
-        }
-      : null;
+  const announcement =
+    view.phase === "over"
+      ? stepAnnouncement
+        ? {
+            key: `over-${stepKey}`,
+            title: stepAnnouncement.title,
+            detail: stepAnnouncement.detail,
+          }
+        : null
+      : eventAnnouncement
+        ? {
+            key: `event-${eventAnnouncement.id}`,
+            title: eventAnnouncement.title,
+            detail: eventAnnouncement.detail,
+          }
+        : stepAnnouncement
+          ? {
+              key: `step-${stepKey}-${queenSwapNonce}`,
+              title: stepAnnouncement.title,
+              detail: stepAnnouncement.detail,
+            }
+          : null;
 
   const myPlayer = view.players.find((player) => player.id === view.youId);
   const selfDisconnected = myPlayer ? !myPlayer.connected : false;
@@ -285,11 +433,10 @@ export function GameBoard({
   );
 
   return (
-    <>
+    // `reducedMotion="user"` makes every Motion animation below honour the
+    // OS setting: transforms/layout flights are skipped (simple fades stay).
+    <MotionConfig reducedMotion="user">
       {toastNode}
-      {/* Kept outside the keyed GameSurface so event-driven card flights
-          survive the step transition that follows the event. */}
-      <CardFlightLayer client={client} />
       {announcement ? (
         <TableAnnouncement
           key={announcement.key}
@@ -297,6 +444,22 @@ export function GameBoard({
           detail={announcement.detail}
         />
       ) : null}
+      {/* Top-level, unclipped focus stage above the keyed GameSurface so the
+          draw flight survives the surface's step remount. */}
+      {focusMode && drawn ? (
+        <DrawnCardFocus
+          key={drawn.cardId}
+          view={view}
+          drawn={drawn}
+          entering={focusEntering}
+          busy={locked}
+          onSwap={onSwapDrawn}
+          onDiscard={onDiscardDrawn}
+          onEnterSettled={clearPendingDraw}
+          onFocusRect={handleFocusRect}
+        />
+      ) : null}
+      <CardFlightsLayer flights={flights} onDone={dismissFlight} />
       {view.phase === "over" ? (
         <ResultsScreen
           view={view}
@@ -316,10 +479,20 @@ export function GameBoard({
           settingsLabel={settingsLabel}
           practice={practice}
           feed={feed}
+          focusMode={focusMode}
+          locked={locked}
+          pendingView={pendingView}
+          setPendingView={setPendingView}
+          onDrawSent={() => setPendingDrawView(view)}
+          discardTop={shownDiscardTop}
+          suppressDiscardTop={hideShownDiscard}
+          popDrawPile={popDrawPile}
+          hiddenOwnSlots={landings.ownSlots}
+          onCaptureFlightSource={captureSources}
           onLeave={onLeave}
         />
       )}
-    </>
+    </MotionConfig>
   );
 }
 
@@ -335,6 +508,24 @@ interface GameSurfaceProps {
   settingsLabel: string | null;
   practice: boolean;
   feed: ToastItem[];
+  /** The viewer is in the draw-focus stage (hand + timer stay bright). */
+  focusMode: boolean;
+  /** Inputs are locked: an action is pending or the drawn card is moving. */
+  locked: boolean;
+  pendingView: GameView | null;
+  setPendingView: (view: GameView | null) => void;
+  /** Marks that this viewer just sent `draw` so the focus stage animates in. */
+  onDrawSent: () => void;
+  /** Discard top to render (the previous top while a flight is incoming). */
+  discardTop: GameView["discardTop"];
+  /** The discard top is arriving via a Motion flight — keep it hidden. */
+  suppressDiscardTop: boolean;
+  /** Replay the draw-pile pop (the draw count just changed). */
+  popDrawPile: boolean;
+  /** Own grid slots whose incoming card is still flying in. */
+  hiddenOwnSlots: ReadonlySet<number>;
+  /** Snapshot the clicked/selected hand slot as a flight source. */
+  onCaptureFlightSource: (selectedIndex: number | null) => void;
   onLeave: () => void;
 }
 
@@ -346,26 +537,29 @@ function GameSurface({
   settingsLabel,
   practice,
   feed,
+  focusMode,
+  locked,
+  pendingView,
+  setPendingView,
+  onDrawSent,
+  discardTop,
+  suppressDiscardTop,
+  popDrawPile,
+  hiddenOwnSlots,
+  onCaptureFlightSource,
   onLeave,
 }: GameSurfaceProps) {
   const [queenPicks, setQueenPicks] = useState<Target[]>([]);
   const [peeked, setPeeked] = useState<ReadonlySet<number>>(new Set());
   const [dutchConfirm, setDutchConfirm] = useState(false);
-  const [drawnOpen, setDrawnOpen] = useState(true);
-  const [pendingView, setPendingView] = useState<GameView | null>(null);
-  // Pending until a fresh server projection (or refusal) arrives. Keying to
-  // the view object avoids clearing local state in an effect.
+  // Server-pending action (lifted to GameBoard so the focus stage and the
+  // hand share one lock). Pending until a fresh view or refusal arrives.
   const ownPending = pendingView === view;
   const [wrongSlot, setWrongSlot] = useState<{ index: number; id: number } | null>(
     null,
   );
   const wrongId = useRef(0);
   const [enterIndex, setEnterIndex] = useState<number | null>(null);
-
-  useEffect(() => {
-    const unsubscribe = client.onError(() => setPendingView(null));
-    return unsubscribe;
-  }, [client]);
 
   // The viewer's own wrong burn briefly shakes/rings the tapped slot. This is
   // animation-only feedback; the authoritative copy comes from the view.
@@ -417,7 +611,7 @@ function GameSurface({
    * card is ignored, and the same slot twice is impossible.
    */
   const toggleQueenTarget = (target: Target) => {
-    if (ownPending) return;
+    if (locked) return;
     setQueenPicks((picks) => {
       if (picks.some((pick) => isSameSlot(pick, target))) {
         return picks.filter((pick) => !isSameSlot(pick, target));
@@ -427,18 +621,24 @@ function GameSurface({
     });
   };
 
+  const onDutchCall = () => {
+    if (locked) return;
+    setDutchConfirm(true);
+  };
+
   const onOwnSlot = (index: number) => {
     switch (view.stepKind) {
       case "setupPeek":
       case "awaitPeek": {
-        if (view.myPeekTokens <= 0 || peeked.has(index)) return;
+        if (locked || view.myPeekTokens <= 0 || peeked.has(index)) return;
         setPeeked((slots) => new Set(slots).add(index));
         send({ type: "peek", cardIndex: index });
         return;
       }
       case "awaitChoice": {
-        if (!mine || ownPending) return;
-        setDrawnOpen(true);
+        // Locked while an action is pending or while the drawn card is
+        // still flying to focus (no double taps mid-animation).
+        if (!mine || locked) return;
         // The selected slot is server-held, so the same tap clears it.
         if (view.selectedIndex === index) {
           send({ type: "clearSelection" });
@@ -448,7 +648,8 @@ function GameSurface({
         return;
       }
       case "matchWindow": {
-        if (!view.canBurn || ownPending) return;
+        if (!view.canBurn || locked) return;
+        onCaptureFlightSource(index);
         setPendingView(view);
         send({
           type: "burn",
@@ -472,48 +673,27 @@ function GameSurface({
   };
 
   const onDraw = () => {
-    if (!view.canDraw || ownPending) return;
+    if (!view.canDraw || locked) return;
     setPendingView(view);
+    onDrawSent();
     send({ type: "draw" });
-  };
-
-  const onSwap = () => {
-    if (
-      view.selectedIndex === null ||
-      !view.canSwapDrawn ||
-      ownPending
-    ) {
-      return;
-    }
-    setPendingView(view);
-    send({
-      type: "swapDrawn",
-      cardIndex: view.selectedIndex,
-      gridVersion: view.myGridVersion,
-    });
-  };
-
-  const onDiscard = () => {
-    if (!view.canDiscardDrawn || ownPending) return;
-    setPendingView(view);
-    send({ type: "discardDrawn" });
   };
 
   const onQueenSwap = () => {
     const [a, b] = queenPicks;
-    if (!a || !b || ownPending) return;
+    if (!a || !b || locked) return;
     setPendingView(view);
     send({ type: "queenSwap", a, b });
   };
 
   const onDeclineQueen = () => {
-    if (ownPending) return;
+    if (locked) return;
     setPendingView(view);
     send({ type: "declineQueen" });
   };
 
   const onFinishMatching = () => {
-    if (!view.canFinishMatching || ownPending) return;
+    if (!view.canFinishMatching || locked) return;
     setPendingView(view);
     send({ type: "finishMatching" });
   };
@@ -558,7 +738,9 @@ function GameSurface({
         break;
       }
       case "awaitChoice": {
-        if (!mine || ownPending) break;
+        // While the drawn card is in flight (or an action is pending) hand
+        // cards are inert — no selection can land mid-animation.
+        if (!mine || locked) break;
         for (const card of view.myGrid) {
           states[card.index] =
             card.index === view.selectedIndex ? "selected" : "selectable";
@@ -566,14 +748,14 @@ function GameSurface({
         break;
       }
       case "matchWindow": {
-        if (!view.canBurn || ownPending) break;
+        if (!view.canBurn || locked) break;
         for (const card of view.myGrid) {
           states[card.index] = "selectable";
         }
         break;
       }
       case "awaitQueenSwap": {
-        if (!queenResolver || ownPending) break;
+        if (!queenResolver || locked) break;
         for (const card of view.myGrid) {
           const picked = queenPicks.some(
             (pick) => pick.playerId === view.youId && pick.cardIndex === card.index,
@@ -597,7 +779,7 @@ function GameSurface({
     view.selectedIndex,
     peeked,
     queenPicks,
-    ownPending,
+    locked,
   ]);
 
   const matchFeedback = matchFeedbackFor(view);
@@ -616,11 +798,6 @@ function GameSurface({
           ? "Pick"
           : "Select";
   const showBanner = view.stepKind === "matchWindow" && view.matchWindow !== null;
-  const drawnOverlayOpen =
-    view.stepKind === "awaitChoice" &&
-    mine &&
-    view.drawnCard !== null &&
-    drawnOpen;
 
   return (
     <>
@@ -629,6 +806,7 @@ function GameSurface({
           <GameHeader
             view={view}
             now={now}
+            focusMode={focusMode}
             menu={
               <GameMenu
                 code={code}
@@ -640,7 +818,12 @@ function GameSurface({
             }
           />
 
-          <div className="mt-2 shrink-0 md:mt-4">
+          {/* Focus mode dims/blurs the table behind the scrim; these regions
+              become inert so neither pointer nor keyboard can reach them. */}
+          <div
+            className="mt-2 shrink-0 md:mt-4"
+            inert={focusMode ? true : undefined}
+          >
             <OpponentRail
               view={view}
               now={now}
@@ -652,21 +835,26 @@ function GameSurface({
             />
           </div>
 
-          <div className="mt-2 flex min-h-0 flex-1 items-center justify-center md:mt-4">
+          <div
+            className="mt-2 flex min-h-0 flex-1 items-center justify-center md:mt-4"
+            inert={focusMode ? true : undefined}
+          >
             <CenterPiles
               view={view}
               desktop={desktop}
               compact={compact}
-              highlightDrawn={view.drawnCard !== null && drawnOverlayOpen}
-              drawnOpen={drawnOverlayOpen}
-              canDraw={view.canDraw && !ownPending}
+              canDraw={view.canDraw && !locked}
               onDraw={onDraw}
-              onOpenDrawn={() => setDrawnOpen(true)}
+              discardTop={discardTop}
+              suppressDiscardTop={suppressDiscardTop}
+              popDrawPile={popDrawPile}
             />
           </div>
 
-          {/* compact status / match strip, directly above the hand */}
-          <div className="mt-2 shrink-0">
+          {/* compact status / match strip, directly above the hand. While the
+              drawn card is focused, its stage owns the actions and the strip
+              is hidden (nothing dimmed sits in the hand's place). */}
+          <div className="mt-2 shrink-0" inert={focusMode ? true : undefined}>
             {showBanner && view.matchWindow ? (
               <MatchBanner
                 view={view}
@@ -674,32 +862,31 @@ function GameSurface({
                 discardedBy={discardedByName(view)}
                 discardedRank={view.matchWindow.rank}
                 feedback={matchFeedback}
+                pending={locked}
                 onFinishMatching={onFinishMatching}
               />
-            ) : drawnOverlayOpen ? (
-              <DrawnCardOverlay
-                view={view}
-                desktop={desktop}
-                pending={ownPending}
-                onClose={() => setDrawnOpen(false)}
-                onSwap={onSwap}
-                onDiscard={onDiscard}
-              />
-            ) : (
+            ) : focusMode ? null : (
               <StatusStrip
                 view={view}
                 queenPicks={queenPicks}
-                drawnOpen={drawnOpen}
-                pending={ownPending}
-                onOpenDrawn={() => setDrawnOpen(true)}
-                onDutchCall={() => setDutchConfirm(true)}
+                pending={locked}
+                onDutchCall={onDutchCall}
                 onQueenSwap={onQueenSwap}
                 onDeclineQueen={onDeclineQueen}
               />
             )}
           </div>
 
-          <section className="mt-2 shrink-0 md:mt-3" aria-label="Your cards">
+          <section
+            data-own-hand-section
+            className={cn(
+              "mt-2 shrink-0 md:mt-3",
+              // Stays bright above the focus scrim (z-30) so the drawn card
+              // can be swapped with a hand card.
+              focusMode && "relative z-40",
+            )}
+            aria-label="Your cards"
+          >
             <div className="flex items-baseline gap-2">
               <h2 className="text-label font-medium text-tile md:text-body md:font-normal">
                 Your cards
@@ -729,13 +916,16 @@ function GameSurface({
                 gap={desktop ? 12 : compact ? 6 : 8}
                 enterIndex={enterIndex}
                 wrongIndex={wrongSlot?.index ?? null}
+                hiddenSlots={hiddenOwnSlots}
               />
             </div>
           </section>
         </main>
       </div>
 
-      <ActivityDrawer items={feed} />
+      <div inert={focusMode ? true : undefined}>
+        <ActivityDrawer items={feed} />
+      </div>
 
       {dutchConfirm ? (
         <DutchCallDialog
@@ -743,7 +933,7 @@ function GameSurface({
           onClose={() => setDutchConfirm(false)}
           onConfirm={() => {
             setDutchConfirm(false);
-            send({ type: "dutchCall" });
+            if (!locked) send({ type: "dutchCall" });
           }}
         />
       ) : null}

@@ -62,9 +62,12 @@ describe("standings", () => {
     });
     const table = standings(state);
     const row = table.find((entry) => entry.playerId === "p0");
-    expect(row?.grid).toEqual([
+    expect(
+      row?.grid.map(({ rank, suit, value }) => ({ rank, suit, value })),
+    ).toEqual([
       { rank: "K", suit: "H", value: 13 },
       { rank: "J", suit: "S", value: 10 },
     ]);
+    expect(row?.grid.every((entry) => entry.cardId.startsWith("k"))).toBe(true);
   });
 });

@@ -35,7 +35,7 @@ export function ChipButton({
       type={type}
       className={cn(
         "inline-flex min-h-11 shrink-0 items-center justify-center rounded-pill px-3.5 text-label font-semibold",
-        "transition-[filter,background-color,border-color,opacity] duration-150",
+        "transition-[filter,background-color,border-color,opacity] duration-150 motion-reduce:transition-none",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oranje",
         "disabled:pointer-events-none disabled:opacity-40",
         VARIANTS[variant],

@@ -12,6 +12,11 @@ interface GameHeaderProps {
   now: number;
   /** The shared GameMenu trigger (room info, help, activity, leave). */
   menu: ReactNode;
+  /**
+   * Focus mode (Phase 8): the turn timer stays bright above the dim/blur
+   * scrim while the rest of the header is dimmed and made inert.
+   */
+  focusMode?: boolean;
 }
 
 /**
@@ -22,7 +27,7 @@ interface GameHeaderProps {
  * headline sits centered on its own. Secondary information (room code,
  * settings, help, activity, leave) lives in the menu.
  */
-export function GameHeader({ view, now, menu }: GameHeaderProps) {
+export function GameHeader({ view, now, menu, focusMode = false }: GameHeaderProps) {
   const headline = boardHeadline(view);
   const mine = view.turnPlayerId === view.youId && view.phase === "playing";
   const seconds =
@@ -32,17 +37,31 @@ export function GameHeader({ view, now, menu }: GameHeaderProps) {
   const urgent = seconds !== null && seconds <= 5;
 
   return (
-    <header className="flex h-14 shrink-0 items-center gap-2 md:h-16">
-      <div className="order-1 shrink-0">{menu}</div>
-      <div className="order-2 flex min-w-0 flex-1 justify-center px-1 text-center md:order-3">
+    <header
+      data-game-header
+      className="flex h-14 shrink-0 items-center gap-2 md:h-16"
+    >
+      <div
+        className="order-1 shrink-0"
+        inert={focusMode ? true : undefined}
+      >
+        {menu}
+      </div>
+      <div
+        className={cn(
+          "order-2 flex min-w-0 flex-1 justify-center px-1 text-center md:order-3",
+          // Raised above the focus scrim (z-30) so the countdown stays clear.
+          focusMode && seconds !== null && "relative z-40",
+        )}
+      >
         {seconds !== null ? (
-          <div className="flex min-w-0 flex-col items-center">
+          <div data-turn-timer className="flex min-w-0 flex-col items-center">
             <span
               aria-label={`${seconds} seconds remaining`}
               className={cn(
                 "inline-flex h-9 min-w-12 items-center justify-center rounded-pill border-2 px-3 text-h2 leading-none font-bold tabular-nums md:h-11 md:min-w-14 md:text-h1",
                 urgent
-                  ? "animate-timer-danger border-danger text-danger"
+                  ? "animate-timer-danger border-danger text-danger motion-reduce:animate-none"
                   : "border-oranje text-tile",
               )}
             >
@@ -69,7 +88,10 @@ export function GameHeader({ view, now, menu }: GameHeaderProps) {
         )}
       </div>
       {/* Mobile: right side of the bar; desktop: right beside the menu circle. */}
-      <div className="order-3 shrink-0 md:order-2">
+      <div
+        className="order-3 shrink-0 md:order-2"
+        inert={focusMode ? true : undefined}
+      >
         <HowToPlayButton appearance="circle" iconOnly />
       </div>
       <div

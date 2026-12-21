@@ -20,6 +20,8 @@ interface MatchBannerProps {
   discardedRank: Rank;
   /** Derived from the viewer's private myMatch.last (never local flags). */
   feedback: MatchFeedback;
+  /** Busy (pending action or card animation) — hold "No match" until it clears. */
+  pending?: boolean;
   /** Records the viewer's irreversible "I'm done matching". */
   onFinishMatching: () => void;
 }
@@ -35,6 +37,7 @@ export function MatchBanner({
   discardedBy,
   discardedRank,
   feedback,
+  pending = false,
   onFinishMatching,
 }: MatchBannerProps) {
   const deadline = view.matchWindow?.deadlineAt ?? null;
@@ -75,6 +78,7 @@ export function MatchBanner({
           <ChipButton
             variant="secondary"
             onClick={onFinishMatching}
+            disabled={pending}
             className="px-3"
             aria-label="No match — finish matching"
           >

@@ -53,8 +53,22 @@ export function makeState(options: MakeStateOptions = {}): GameState {
   return createLobbyState(settings, makePlayers(playerCount), seed);
 }
 
+let fixtureCardSeq = 0;
+
+/**
+ * Fixture card with an opaque `publicId`. The token is a per-call sequence
+ * in base 36 — unrelated to the card's rank/suit — so projections built from
+ * fixtures carry IDs that look like real (opaque) dealt IDs.
+ */
 export function card(rank: Rank, suit: Suit, deck = 0): Card {
-  return { id: `d${deck}-${suit}-${rank}`, deck, suit, rank };
+  fixtureCardSeq += 1;
+  return {
+    id: `d${deck}-${suit}-${rank}`,
+    deck,
+    suit,
+    rank,
+    publicId: `k${fixtureCardSeq.toString(36)}x`,
+  };
 }
 
 export function expectOk(result: ApplyResult): GameState {

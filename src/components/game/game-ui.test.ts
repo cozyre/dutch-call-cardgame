@@ -33,6 +33,7 @@ import {
   type ToastItem,
 } from "./game-ui";
 import { card, makeFixture } from "@/game/testkit";
+import type { Standing } from "@/game/types";
 
 const START = 1_000;
 
@@ -451,8 +452,9 @@ describe("Phase 7 repeat-match copy and helpers", () => {
   });
 
   it("summarises the drawn card and the own-cards hint per interaction state", () => {
-    expect(drawnCardSummary("10", "H", 10)).toBe("10 of hearts · 10 points");
-    expect(drawnCardSummary("A", "S", 1)).toBe("Ace of spades · 1 point");
+    expect(drawnCardSummary("4", "H", 4)).toBe("4 of hearts, 4 points");
+    expect(drawnCardSummary("10", "H", 10)).toBe("10 of hearts, 10 points");
+    expect(drawnCardSummary("A", "S", 1)).toBe("Ace of spades, 1 point");
 
     const wrong = windowView([
       { playerId: "p0", cardIndex: 0, correct: false, penalty: true },
@@ -515,6 +517,59 @@ describe("Phase 7 repeat-match copy and helpers", () => {
     );
     expect(capped).toHaveLength(2);
     expect(capped[1].message).toBe("Another");
+  });
+
+  it("announces game over with the winner, tie or instant win", () => {
+    const over = (result: Standing[] | null) => {
+      const state = makeFixture({
+        grids: [[card("5", "S")], [card("7", "D")], [card("9", "S")]],
+        step: { kind: "gameOver" },
+        phase: "over",
+      });
+      state.result = result;
+      return projectView(state, "p0", START);
+    };
+    const standing = (
+      name: string,
+      total: number,
+      isWinner: boolean,
+      wonOutright = false,
+    ): Standing => ({
+      playerId: name,
+      name,
+      total,
+      cardCount: 0,
+      grid: [],
+      isWinner,
+      wonOutright,
+    });
+
+    expect(
+      tableAnnouncementFor(
+        over([standing("Player 2", 2, true), standing("Player 1", 5, false)]),
+      ),
+    ).toEqual({
+      title: "Game over!",
+      detail: "Player 2 wins — lowest total 2 points.",
+    });
+    expect(
+      tableAnnouncementFor(
+        over([standing("Player 2", 3, true), standing("Player 3", 3, true)]),
+      ),
+    ).toEqual({
+      title: "Game over!",
+      detail: "Player 2 & Player 3 tie for the win — 3 points.",
+    });
+    expect(
+      tableAnnouncementFor(over([standing("Player 1", 0, true, true)])),
+    ).toEqual({
+      title: "Game over!",
+      detail: "Player 1 emptied their grid — instant win.",
+    });
+    expect(tableAnnouncementFor(over(null))).toEqual({
+      title: "Game over!",
+      detail: "Check the final standings.",
+    });
   });
 
   it("announces game start, peeks, turns and swaps", () => {

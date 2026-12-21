@@ -1,38 +1,51 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { cn } from "@/lib/format";
 
 interface TableAnnouncementProps {
   title: string;
   detail: string;
 }
 
-const ANNOUNCEMENT_MS = 2_200;
+/** How long the announcement stays readable before it animates out. */
+export const ANNOUNCEMENT_HOLD_MS = 2_200;
+/** Exit animation length; the overlay returns null once it has finished. */
+export const ANNOUNCEMENT_EXIT_MS = 180;
+/** Total overlay lifetime, including the exit animation. */
+export const ANNOUNCEMENT_TOTAL_MS = ANNOUNCEMENT_HOLD_MS + ANNOUNCEMENT_EXIT_MS;
 
 /**
- * Full-table announcement layer (peek and queen-swap phases). A full-width
- * translucent black band keeps the copy readable over any cards. Deliberately
- * non-modal: `pointer-events-none`, no focus trap, and a passive one-shot
- * `pointerdown` listener dismisses it on the first tap without preventing that
- * tap from reaching a card underneath. It auto-dismisses after 2.2 s.
+ * Full-table announcement layer (game start, peeks, turns, swaps, Dutch Call
+ * and game over). A full-width translucent black band keeps the copy readable
+ * over any cards. Deliberately non-modal: `pointer-events-none`, no focus
+ * trap, and a passive one-shot `pointerdown` listener dismisses it on the
+ * first tap without preventing that tap from reaching a card underneath.
+ * It auto-dismisses after a 2.2 s hold with a short fade/slide-out.
  */
 export function TableAnnouncement({ title, detail }: TableAnnouncementProps) {
-  const [visible, setVisible] = useState(true);
+  const [phase, setPhase] = useState<"in" | "out" | "gone">("in");
 
   useEffect(() => {
-    if (!visible) return;
-    const timeout = setTimeout(() => setVisible(false), ANNOUNCEMENT_MS);
-    const dismiss = () => setVisible(false);
+    if (phase !== "in") return;
+    const hold = setTimeout(() => setPhase("out"), ANNOUNCEMENT_HOLD_MS);
+    const dismiss = () => setPhase("out");
     window.addEventListener("pointerdown", dismiss, { passive: true, once: true });
     window.addEventListener("keydown", dismiss, { once: true });
     return () => {
-      clearTimeout(timeout);
+      clearTimeout(hold);
       window.removeEventListener("pointerdown", dismiss);
       window.removeEventListener("keydown", dismiss);
     };
-  }, [visible]);
+  }, [phase]);
 
-  if (!visible) return null;
+  useEffect(() => {
+    if (phase !== "out") return;
+    const timer = setTimeout(() => setPhase("gone"), ANNOUNCEMENT_EXIT_MS);
+    return () => clearTimeout(timer);
+  }, [phase]);
+
+  if (phase === "gone") return null;
 
   return (
     <div
@@ -40,9 +53,20 @@ export function TableAnnouncement({ title, detail }: TableAnnouncementProps) {
       aria-live="polite"
       className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center"
     >
-      <div className="w-full animate-pop-in bg-black/60 px-6 py-4 text-center backdrop-blur-[2px] md:py-6">
-        <p className="text-h1 text-tile md:text-display-l">{title}</p>
-        <p className="mt-2 text-body font-medium text-tile">{detail}</p>
+      <div
+        className={cn(
+          "w-full bg-black/60 px-6 py-4 text-center backdrop-blur-[2px] md:py-6",
+          phase === "out"
+            ? "animate-announcement-out motion-reduce:animate-none"
+            : "animate-announcement-in motion-reduce:animate-none",
+        )}
+      >
+        <p className="animate-pop-in text-h1 text-tile motion-reduce:animate-none md:text-display-l">
+          {title}
+        </p>
+        <p className="animate-announcement-detail mt-2 text-body font-medium text-tile motion-reduce:animate-none">
+          {detail}
+        </p>
       </div>
     </div>
   );
