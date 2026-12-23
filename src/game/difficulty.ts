@@ -32,11 +32,36 @@ export const PRESET_ORDER: readonly DifficultyPreset[] = [
 
 export type SettingsErrorField = "cardsPerPlayer" | "deckCount" | "pile" | "playerCount";
 
-export interface SettingsError {
-  field: SettingsErrorField;
-  code: "OUT_OF_RANGE" | "PILE_TOO_SMALL" | "INVALID_PLAYER_COUNT";
-  message: string;
-}
+export type SettingsError =
+  | {
+      field: "cardsPerPlayer";
+      code: "OUT_OF_RANGE";
+      message: string;
+      min: number;
+      max: number;
+    }
+  | {
+      field: "deckCount";
+      code: "OUT_OF_RANGE";
+      message: string;
+      min: number;
+      max: number;
+    }
+  | {
+      field: "pile";
+      code: "PILE_TOO_SMALL";
+      message: string;
+      remaining: number;
+      playerCount: number;
+    }
+  | {
+      field: "playerCount";
+      code: "INVALID_PLAYER_COUNT";
+      message: string;
+      count: number;
+      minPlayers: number;
+      maxPlayers: number;
+    };
 
 export type SettingsValidation =
   | { ok: true; settings: GameSettings }
@@ -80,6 +105,8 @@ export function validateCustomSettings(
       field: "cardsPerPlayer",
       code: "OUT_OF_RANGE",
       message: `Cards per player must be between ${MIN_CARDS_PER_PLAYER} and ${MAX_CARDS_PER_PLAYER} (the grid is capped at 4 rows × 5 columns).`,
+      min: MIN_CARDS_PER_PLAYER,
+      max: MAX_CARDS_PER_PLAYER,
     });
   }
 
@@ -92,6 +119,8 @@ export function validateCustomSettings(
       field: "deckCount",
       code: "OUT_OF_RANGE",
       message: `Deck count must be between ${MIN_DECK_COUNT} and ${MAX_DECK_COUNT}.`,
+      min: MIN_DECK_COUNT,
+      max: MAX_DECK_COUNT,
     });
   }
 
@@ -102,6 +131,8 @@ export function validateCustomSettings(
         field: "pile",
         code: "PILE_TOO_SMALL",
         message: `Not enough center-pile cards: ${remaining} would remain, but each of the ${playerCount} players needs at least one.`,
+        remaining,
+        playerCount,
       });
     }
   }
@@ -129,6 +160,9 @@ export function validateSettings(
           field: "playerCount",
           code: "INVALID_PLAYER_COUNT",
           message: `A game needs ${MIN_PLAYERS} to ${MAX_PLAYERS} players, got ${playerCount}.`,
+          count: playerCount,
+          minPlayers: MIN_PLAYERS,
+          maxPlayers: MAX_PLAYERS,
         },
       ],
     };

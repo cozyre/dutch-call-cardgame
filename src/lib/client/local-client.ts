@@ -10,6 +10,7 @@ import type {
   PlayerState,
 } from "@/game/types";
 import type { SettingsError } from "@/game/difficulty";
+import { LOCAL_SELF_NAME } from "@/i18n/messages";
 import type { LobbyView } from "@/server/protocol";
 import {
   createBotMemory,
@@ -106,7 +107,7 @@ export class LocalGameClient implements GameClient {
   private state: GameState | null = null;
   private code: string | null = null;
   private seatToken: string | null = null;
-  private youName = "You";
+  private youName = LOCAL_SELF_NAME;
   private lastLobby: LobbyView | null = null;
   private lastView: GameView | null = null;
   private status: ConnectionStatus = "disconnected";
@@ -119,7 +120,7 @@ export class LocalGameClient implements GameClient {
     this.nextSeed = options.seed ?? (Date.now() & 0x7fffffff);
     const pool = options.opponents ?? BOT_NAME_POOL;
     this.botPool = Array.from({ length: MAX_BOTS }, (_, index) =>
-      pool[index] ?? BOT_NAME_POOL[index] ?? `Bot ${index + 1}`,
+      pool[index] ?? BOT_NAME_POOL[index % BOT_NAME_POOL.length]!,
     );
     const initialCount = clampBotCount(options.botCount ?? DEFAULT_BOT_COUNT);
     this.bots = this.buildBots(initialCount);
@@ -160,13 +161,13 @@ export class LocalGameClient implements GameClient {
   /* ---------------------------------------------------------------- */
 
   async createRoom(name: string, settings?: GameSettings): Promise<RoomSession> {
-    this.youName = name.trim() || "You";
+    this.youName = name.trim() || LOCAL_SELF_NAME;
     this.openRoom(this.randomCode(), settings);
     return this.session();
   }
 
   async joinRoom(code: string, name: string): Promise<RoomSession> {
-    this.youName = name.trim() || "You";
+    this.youName = name.trim() || LOCAL_SELF_NAME;
     this.openRoom(normaliseCode(code), undefined);
     return this.session();
   }
@@ -185,7 +186,7 @@ export class LocalGameClient implements GameClient {
       this.startFreshGame(normaliseCode(code));
       return this.session();
     }
-    this.youName = "You";
+    this.youName = LOCAL_SELF_NAME;
     this.openRoom(normaliseCode(code), undefined);
     return this.session();
   }
@@ -250,18 +251,7 @@ export class LocalGameClient implements GameClient {
     if (!you) return;
     const players: PlayerState[] = [
       { ...you, seat: 0, isHost: true },
-      ...this.bots.map((bot, index) => ({
-        id: bot.id,
-        name: bot.name,
-        seat: index + 1,
-        isHost: false,
-        connected: true,
-        grid: [],
-        gridVersion: 0,
-        peekTokens: 0,
-        queenTokens: 0,
-        disconnectedAt: null,
-      })),
+      ...this.botSeats(you.name),
     ];
     this.state = createLobbyState(state.settings, players, this.takeSeed());
     for (const listener of this.settingsErrorListeners) listener([]);
@@ -367,32 +357,19 @@ export class LocalGameClient implements GameClient {
 
   /** Fresh room with the player plus the configured number of bots. */
   private openRoom(code: string, settings: GameSettings | undefined): void {
-    const players: PlayerState[] = [
-      {
-        id: "you",
-        name: this.uniqueName(this.youName),
-        seat: 0,
-        isHost: true,
-        connected: true,
-        grid: [],
-        gridVersion: 0,
-        peekTokens: 0,
-        queenTokens: 0,
-        disconnectedAt: null,
-      },
-      ...this.bots.map((bot, index) => ({
-        id: bot.id,
-        name: bot.name,
-        seat: index + 1,
-        isHost: false,
-        connected: true,
-        grid: [],
-        gridVersion: 0,
-        peekTokens: 0,
-        queenTokens: 0,
-        disconnectedAt: null,
-      })),
-    ];
+    const human: PlayerState = {
+      id: "you",
+      name: this.youName,
+      seat: 0,
+      isHost: true,
+      connected: true,
+      grid: [],
+      gridVersion: 0,
+      peekTokens: 0,
+      queenTokens: 0,
+      disconnectedAt: null,
+    };
+    const players: PlayerState[] = [human, ...this.botSeats(human.name)];
     this.state = createLobbyState(
       settings ?? { cardsPerPlayer: 6, deckCount: 1, preset: "normal" },
       players,
@@ -478,7 +455,7 @@ export class LocalGameClient implements GameClient {
     return Array.from({ length: count }, (_, index) =>
       createBotMemory(
         `bot-${index}`,
-        this.botPool[index] ?? `Bot ${index + 1}`,
+        this.botPool[index] ?? BOT_NAME_POOL[index % BOT_NAME_POOL.length]!,
       ),
     );
   }
@@ -572,9 +549,36 @@ export class LocalGameClient implements GameClient {
     return { code: this.code ?? "", seatToken: this.seatToken ?? "local-dev-seat" };
   }
 
-  private uniqueName(name: string): string {
-    const taken = new Set(this.bots.map((bot) => bot.name));
-    return taken.has(name) ? `${name} (you)` : name;
+  /**
+   * Seat the simulated opponents without colliding with the human's chosen
+   * name (the server refuses duplicate names case-insensitively). The
+   * human's name is stored raw — a collision renames the bot, never the
+   * human, and no translated word is stored in game state.
+   */
+  private botSeats(humanName: string): PlayerState[] {
+    const taken = new Set([humanName.toLowerCase()]);
+    return this.bots.map((bot, index) => {
+      const base = this.botPool[index] ?? bot.name;
+      let name = base;
+      let suffix = 2;
+      while (taken.has(name.toLowerCase())) {
+        name = `${base} ${suffix}`;
+        suffix += 1;
+      }
+      taken.add(name.toLowerCase());
+      return {
+        id: bot.id,
+        name,
+        seat: index + 1,
+        isHost: false,
+        connected: true,
+        grid: [],
+        gridVersion: 0,
+        peekTokens: 0,
+        queenTokens: 0,
+        disconnectedAt: null,
+      };
+    });
   }
 
   private randomCode(): string {

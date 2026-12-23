@@ -11,10 +11,12 @@ import {
   FOCUS_ENTERING_REDUCED_MS,
 } from "@/components/card/card-motion";
 import type { GameView } from "@/game/types";
+import { useMessageFormatter } from "@/i18n/use-message";
+import { useLiveText } from "@/i18n/use-live-text";
+import { messageId } from "@/i18n/messages";
 import { ChipButton } from "./ChipButton";
 import { focusGeometry, type FocusGeometry } from "./card-focus-geometry";
 import type { FlightRect } from "./card-flight-specs";
-import { cardName, drawnCardSummary } from "./game-ui";
 
 interface DrawnCardFocusProps {
   view: GameView;
@@ -69,7 +71,18 @@ export function DrawnCardFocus({
   onEnterSettled,
   onFocusRect,
 }: DrawnCardFocusProps) {
+  const format = useMessageFormatter();
   const reduced = useReducedMotion() === true;
+  const faceLabel = format({
+    key: "Cards.faceLabel",
+    values: { rank: drawn.rank, suit: drawn.suit },
+  });
+  const summaryMessage = {
+    key: "Game.drawn.summary",
+    values: { rank: drawn.rank, suit: drawn.suit, value: drawn.value },
+  } as const;
+  const summary = format(summaryMessage);
+  const liveSummary = useLiveText(messageId(summaryMessage), summary);
   const [layout, setLayout] = useState<StageLayout | null>(null);
   // Capture the entrance flag at mount: the parent clears its "draw just
   // sent" state once the flight settles, which must not restart the stage.
@@ -231,7 +244,7 @@ export function DrawnCardFocus({
             showFace
             width={geometry.width}
             flipOnMount={playEntrance}
-            faceLabel={cardName(drawn.rank, drawn.suit)}
+            faceLabel={faceLabel}
           />
         </motion.div>
       </motion.div>
@@ -253,8 +266,7 @@ export function DrawnCardFocus({
           className="pointer-events-none fixed inset-0 z-50"
         >
           <section
-            aria-label="Drawn card"
-            aria-live="polite"
+            aria-label={format({ key: "Game.drawn.region" })}
             aria-busy={!settled || busy}
             data-focus-column
             className="absolute flex flex-col items-center"
@@ -269,10 +281,13 @@ export function DrawnCardFocus({
               data-focus-caption
               className="mt-2.5 w-full text-center text-label font-semibold text-tile md:text-body"
             >
-              {drawnCardSummary(drawn.rank, drawn.suit, drawn.value)}
+              {summary}
+            </p>
+            <p className="sr-only" aria-live="polite">
+              {liveSummary}
             </p>
             <p className="mt-1 hidden text-center text-caption text-glaze md:block">
-              Tap a hand card to select it, then Swap — or discard it.
+              {format({ key: "Game.drawn.instruction" })}
             </p>
             <div className="pointer-events-auto mt-2.5 flex w-full items-center justify-center gap-2">
               <ChipButton
@@ -284,12 +299,19 @@ export function DrawnCardFocus({
                 className="min-h-12 min-w-0 flex-1 md:max-w-[180px]"
                 aria-label={
                   selected
-                    ? `Swap drawn card with card ${view.selectedIndex! + 1}`
-                    : "Select a hand card to swap"
+                    ? format({
+                        key: "Game.drawn.swapAriaSelected",
+                        values: { index: view.selectedIndex! + 1 },
+                      })
+                    : format({ key: "Game.drawn.swapAriaEmpty" })
                 }
               >
                 <span className="truncate">
-                  {selected ? "Swap with this card" : "Swap"}
+                  {format({
+                    key: selected
+                      ? "Game.drawn.swapWithCard"
+                      : "Game.drawn.swap",
+                  })}
                 </span>
               </ChipButton>
               <ChipButton
@@ -298,7 +320,7 @@ export function DrawnCardFocus({
                 disabled={controlsDisabled || !view.canDiscardDrawn}
                 className="min-h-12 min-w-0 flex-1 md:max-w-[180px]"
               >
-                Discard
+                {format({ key: "Game.drawn.discard" })}
               </ChipButton>
             </div>
           </section>

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { GameBoard } from "@/components/game/GameBoard";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/TextField";
@@ -26,6 +27,10 @@ import {
   savePlayerName,
 } from "@/lib/client/storage";
 import { normaliseRoomCode } from "@/lib/format";
+import { LOCAL_SELF_NAME, messageId, type UiMessage } from "@/i18n/messages";
+import { errorMessage } from "@/i18n/errors";
+import { useLiveText } from "@/i18n/use-live-text";
+import { useMessageFormatter } from "@/i18n/use-message";
 import { DIFFICULTY_PRESETS } from "@/game/difficulty";
 import type { SettingsError } from "@/game/difficulty";
 import type { DifficultyPreset, GameSettings, GameView } from "@/game/types";
@@ -51,6 +56,9 @@ interface RoomViewProps {
 
 export function RoomView({ code: rawCode, mode }: RoomViewProps) {
   const router = useRouter();
+  const t = useTranslations("Lobby.join");
+  const tSettings = useTranslations("Lobby.settings.choices");
+  const format = useMessageFormatter();
   const code = normaliseRoomCode(rawCode);
   const localDev = mode === "local";
   const practice = mode === "practice";
@@ -74,17 +82,23 @@ export function RoomView({ code: rawCode, mode }: RoomViewProps) {
   const [clockOffset, setClockOffset] = useState(0);
   const [name, setName] = useState(() => loadPlayerName());
   const [joining, setJoining] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UiMessage | null>(null);
+  const [nameError, setNameError] = useState(false);
   const [settingsError, setSettingsError] = useState<SettingsError[]>([]);
   const [copied, setCopied] = useState<"code" | "link" | null>(null);
-  const [preset, setPreset] = useState<DifficultyPreset | "custom">("normal");
+  const [selectedPreset, setSelectedPreset] = useState<DifficultyPreset | "custom">("normal");
   const [customCards, setCustomCards] = useState(6);
   const [customDecks, setCustomDecks] = useState(1);
+  const errorText = error ? format(error) : "";
+  const liveError = useLiveText(
+    error ? messageId(error) : "room-error:none",
+    errorText,
+  );
 
   useEffect(() => {
     const unsubscribeLobby = client.onLobby((next) => {
       setLobby(next);
-      setPreset(next.settings.preset === "custom" ? "custom" : next.settings.preset);
+      setSelectedPreset(next.settings.preset === "custom" ? "custom" : next.settings.preset);
       setCustomCards(next.settings.cardsPerPlayer);
       setCustomDecks(next.settings.deckCount);
     });
@@ -95,7 +109,7 @@ export function RoomView({ code: rawCode, mode }: RoomViewProps) {
     const unsubscribeSettings = client.onSettingsError((errors) =>
       setSettingsError(errors),
     );
-    const unsubscribeError = client.onError((err) => setError(err.message));
+    const unsubscribeError = client.onError((err) => setError(errorMessage(err.code)));
 
     client.connect();
 
@@ -105,7 +119,7 @@ export function RoomView({ code: rawCode, mode }: RoomViewProps) {
       // storage. The generated room code stays invisible — the board
       // header shows "Practice table".
       if (!seat) {
-        void client.createRoom(loadPlayerName() || "You");
+        void client.createRoom(loadPlayerName() || LOCAL_SELF_NAME);
       }
     } else if (localDev) {
       // The dev harness seats you straight at a fresh local table.
@@ -131,9 +145,10 @@ export function RoomView({ code: rawCode, mode }: RoomViewProps) {
 
   async function onJoin() {
     setError(null);
+    setNameError(false);
     const trimmed = name.trim();
     if (!trimmed) {
-      setError("Enter your name.");
+      setNameError(true);
       return;
     }
     savePlayerName(trimmed);
@@ -142,7 +157,7 @@ export function RoomView({ code: rawCode, mode }: RoomViewProps) {
       await client.joinRoom(code, trimmed);
     } catch (err) {
       const e = err as GameError;
-      setError(e.message ?? "Could not join the room.");
+      setError(e.code ? errorMessage(e.code) : { key: "Lobby.join.fallback" });
     } finally {
       setJoining(false);
     }
@@ -168,12 +183,12 @@ export function RoomView({ code: rawCode, mode }: RoomViewProps) {
   }
 
   function onPreset(next: DifficultyPreset) {
-    setPreset(next);
+    setSelectedPreset(next);
     sendSettings({ ...DIFFICULTY_PRESETS[next], preset: next });
   }
 
   function onCustom() {
-    setPreset("custom");
+    setSelectedPreset("custom");
     sendSettings({
       cardsPerPlayer: customCards,
       deckCount: customDecks,
@@ -191,8 +206,9 @@ export function RoomView({ code: rawCode, mode }: RoomViewProps) {
     sendSettings({ cardsPerPlayer: customCards, deckCount: decks, preset: "custom" });
   }
 
+  const preset = lobby?.settings.preset;
   const settingsLabel = lobby
-    ? lobby.settings.preset.charAt(0).toUpperCase() + lobby.settings.preset.slice(1)
+    ? tSettings(`${lobby.settings.preset}.label`)
     : null;
 
   if (view && view.phase !== "lobby") {
@@ -230,18 +246,21 @@ export function RoomView({ code: rawCode, mode }: RoomViewProps) {
           // Practice seats you before this can render, so the join form
           // only belongs to network and local rooms.
           <section className="mt-5 rounded-panel bg-raised p-6 md:mt-8 md:max-w-[482px]">
-            <h2 className="text-h2 text-tile">Join this room</h2>
+            <h2 className="text-h2 text-tile">{t("title")}</h2>
             <p className="mt-1 text-label text-glaze">
-              Enter your name to take a seat.
+              {t("body")}
             </p>
             <div className="mt-4 flex flex-col gap-3">
               <TextField
-                label="Your name"
-                placeholder="Enter your name"
+                label={t("nameLabel")}
+                placeholder={t("namePlaceholder")}
                 value={name}
-                onChange={(event) => setName(event.target.value)}
+                onChange={(event) => {
+                  setName(event.target.value);
+                  if (nameError) setNameError(false);
+                }}
                 maxLength={24}
-                error={error && error.toLowerCase().includes("name") ? error : null}
+                error={nameError ? t("enterName") : null}
               />
               <Button
                 variant="primary"
@@ -249,11 +268,12 @@ export function RoomView({ code: rawCode, mode }: RoomViewProps) {
                 onClick={onJoin}
                 disabled={joining}
               >
-                {joining ? "Joining…" : "Join game"}
+                {joining ? t("joining") : t("button")}
               </Button>
-              {error && !error.toLowerCase().includes("name") ? (
-                <p className="text-caption text-danger">{error}</p>
+              {error ? (
+                <p className="text-caption text-danger">{errorText}</p>
               ) : null}
+              <p className="sr-only" role="alert">{liveError}</p>
             </div>
           </section>
         )
@@ -285,7 +305,7 @@ export function RoomView({ code: rawCode, mode }: RoomViewProps) {
             <SettingsPanel
               settings={lobby.settings}
               isHost={isHost}
-              preset={preset}
+              preset={selectedPreset}
               customCards={customCards}
               customDecks={customDecks}
               errors={settingsError}

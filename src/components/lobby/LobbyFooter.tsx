@@ -1,13 +1,17 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/Button";
+import { messageId, type UiMessage } from "@/i18n/messages";
+import { useLiveText } from "@/i18n/use-live-text";
+import { useMessageFormatter } from "@/i18n/use-message";
 
 interface LobbyFooterProps {
   isHost: boolean;
   canStart: boolean;
   playerCount: number;
   minPlayers: number;
-  error: string | null;
+  error: UiMessage | null;
   onStart: () => void;
 }
 
@@ -20,12 +24,19 @@ export function LobbyFooter({
   error,
   onStart,
 }: LobbyFooterProps) {
+  const t = useTranslations("Lobby.footer");
+  const format = useMessageFormatter();
+  const errorText = error ? format(error) : "";
+  const liveError = useLiveText(
+    error ? messageId(error) : "lobby-error:none",
+    errorText,
+  );
   const missing = Math.max(0, minPlayers - playerCount);
   const status = canStart
     ? isHost
-      ? `${playerCount} players joined · ready when you are.`
-      : `${playerCount} players joined · waiting for the host to start.`
-    : `Waiting for ${missing} more ${missing === 1 ? "player" : "players"}…`;
+      ? t("readyHost", { count: playerCount })
+      : t("readyGuest", { count: playerCount })
+    : t("waiting", { missing });
 
   return (
     <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
@@ -37,7 +48,7 @@ export function LobbyFooter({
           disabled={!canStart}
           className="md:order-2 md:w-[142px]"
         >
-          Start game
+          {t("start")}
         </Button>
       ) : null}
       <div className="flex flex-col gap-1 md:order-1">
@@ -45,10 +56,13 @@ export function LobbyFooter({
           {status}
         </p>
         {error ? (
-          <p className="text-center text-caption text-danger md:text-left" role="alert">
-            {error}
+          <p className="text-center text-caption text-danger md:text-left">
+            {errorText}
           </p>
         ) : null}
+        <p className="sr-only" role="alert">
+          {liveError}
+        </p>
       </div>
     </div>
   );

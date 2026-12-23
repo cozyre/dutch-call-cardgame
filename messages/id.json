@@ -1,0 +1,474 @@
+{
+  "Meta": {
+    "title": "Dutch Call",
+    "description": "Adaptasi online real-time dari permainan kartu Dutch Call."
+  },
+  "Common": {
+    "language": "Bahasa",
+    "howToPlay": "Cara bermain",
+    "you": "Kamu",
+    "someone": "Seseorang",
+    "actions": {
+      "close": "Tutup",
+      "dismissNotification": "Tutup notifikasi: {message}"
+    }
+  },
+  "Cards": {
+    "faceDown": "Kartu tertutup",
+    "faceLabel": "{rank} {suit}",
+    "cardWithValue": "{card}, bernilai {value}",
+    "ranks": {
+      "A": "As",
+      "2": "2",
+      "3": "3",
+      "4": "4",
+      "5": "5",
+      "6": "6",
+      "7": "7",
+      "8": "8",
+      "9": "9",
+      "10": "10",
+      "J": "Jack",
+      "Q": "Queen",
+      "K": "King"
+    },
+    "suits": {
+      "S": "sekop",
+      "H": "hati",
+      "D": "wajik",
+      "C": "keriting"
+    }
+  },
+  "Home": {
+    "tagline": "Tukar, cocokkan, dan ingat. Sisakan satu kartu, lalu serukan Dutch.",
+    "nameLabel": "Nama kamu",
+    "namePlaceholder": "Masukkan namamu",
+    "create": "Buat permainan",
+    "creating": "Membuat…",
+    "orJoin": "atau bergabung ke permainan teman",
+    "roomCodeLabel": "Kode ruang",
+    "join": "Gabung permainan",
+    "joinShort": "Gabung",
+    "joining": "Bergabung…",
+    "playWithBots": "Main dengan bot",
+    "practiceNote": "Latihan satu permainan penuh melawan 2–5 bot.",
+    "errors": {
+      "enterName": "Masukkan namamu.",
+      "roomCode": "Masukkan kode ruang 6 karakter.",
+      "create": "Tidak dapat membuat ruang.",
+      "join": "Tidak dapat bergabung ke ruang."
+    }
+  },
+  "Help": {
+    "title": "Cara bermain",
+    "subtitle": "Aturan singkatnya.",
+    "close": "Tutup cara bermain",
+    "intro": "Untuk 3–6 pemain. Kosongkan kisi-kisimu, atau serukan Dutch dan akhiri dengan <lowest>total terendah</lowest>.",
+    "setup": {
+      "title": "Persiapan",
+      "body": "Setiap pemain mendapat 4–12 kartu tertutup sesuai tingkat kesulitan pilihan tuan rumah. Sebelum bermain, lihat satu kartumu secara rahasia."
+    },
+    "turn": {
+      "title": "Giliranmu",
+      "body": "Ambil kartu teratas dari tumpukan tengah. Tukarkan ke kisi-kisimu — kartu yang digantikan masuk ke tumpukan buangan — atau buang kartu yang kamu ambil. Kamu punya waktu 30 detik."
+    },
+    "match": {
+      "title": "Jendela pencocokan",
+      "body": "Setiap kali kartu dibuang, semua pemain mendapat 20 detik untuk membakar kartu berperingkat sama dari kisi mereka sendiri. Kamu boleh terus mencoba: pembakaran benar menghapus kartu, sedangkan tebakan salah sempat memperlihatkannya kepadamu sebelum kartu penalti tertutup ditambahkan dari tumpukan tengah. Pilih <noMatch>Tidak cocok</noMatch> saat sudah selesai — pilihan itu final, dan jendela ditutup lebih awal setelah semua pemain selesai mencocokkan."
+    },
+    "abilities": {
+      "title": "Jack dan Queen",
+      "body": "Buang Jack dan setiap pemain boleh melihat satu kartu miliknya sendiri. Buang Queen dan kamu boleh menukar dua kartu mana pun tanpa melihatnya, atau melewatinya."
+    },
+    "dutch": {
+      "title": "Seruan Dutch",
+      "body": "Saat hanya tersisa satu kartu di giliranmu, serukan Dutch. Permainan berakhir ketika giliran kembali kepadamu. Mengosongkan kisi-kisimu langsung menang."
+    },
+    "scoring": {
+      "title": "Skor",
+      "body": "Saat ronde berakhir, jumlahkan kartu yang masih ada di kisi-kisimu. Total terendah menang.",
+      "legend": "King merah 13 · King hitam 0 · Jack atau Queen 10 · kartu angka sesuai nilainya.",
+      "redKing": "King merah",
+      "blackKing": "King hitam",
+      "jack": "Jack",
+      "queen": "Queen",
+      "numberCard": "Kartu angka",
+      "points": "{points} poin"
+    },
+    "visuals": {
+      "peekOne": "Lihat satu",
+      "swapOrSkip": "Tukar atau lewati",
+      "oneCard": "1 kartu"
+    }
+  },
+  "Lobby": {
+    "header": {
+      "title": "Lobi",
+      "subtitle": "Bagikan kode atau tautan. Kamu butuh 3–6 pemain untuk mulai.",
+      "leave": "Tinggalkan ruang"
+    },
+    "join": {
+      "title": "Gabung ke ruang ini",
+      "body": "Masukkan namamu untuk mengambil kursi.",
+      "button": "Gabung permainan",
+      "joining": "Bergabung…",
+      "enterName": "Masukkan namamu.",
+      "fallback": "Tidak dapat bergabung ke ruang.",
+      "nameLabel": "Nama kamu",
+      "namePlaceholder": "Masukkan namamu"
+    },
+    "roomCode": {
+      "label": "Kode ruang",
+      "copyInvite": "Salin tautan undangan",
+      "copyCode": "Salin kode",
+      "copied": "Tersalin"
+    },
+    "players": {
+      "title": "Pemain {count}/{max}",
+      "host": "Tuan rumah",
+      "you": "Kamu",
+      "reconnecting": "Menyambung ulang…",
+      "waiting": "Menunggu pemain…"
+    },
+    "practice": {
+      "title": "Meja latihan",
+      "note": "Kamu ditambah {count, plural, one {# bot} other {# bot}} — tidak perlu kode undangan.",
+      "bots": "Bot",
+      "range": "{min}–{max} lawan, tergantung pengaturan.",
+      "mostAllowed": "{count} adalah jumlah maksimum yang diizinkan pengaturan ini.",
+      "remove": "Hapus bot",
+      "add": "Tambah bot"
+    },
+    "settings": {
+      "title": "Pengaturan permainan",
+      "hostNote": "Hanya kamu yang bisa mengubahnya.",
+      "guestNote": "Hanya tuan rumah yang bisa mengubahnya.",
+      "everyoneSees": "Semua orang melihatnya.",
+      "choices": {
+        "easy": {
+          "label": "Mudah",
+          "description": "{cards} kartu per pemain · {decks, plural, one {# dek} other {# dek}}"
+        },
+        "normal": {
+          "label": "Biasa",
+          "description": "{cards} kartu per pemain · {decks, plural, one {# dek} other {# dek}}"
+        },
+        "tricky": {
+          "label": "Menantang",
+          "description": "{cards} kartu per pemain · {decks, plural, one {# dek} other {# dek}}"
+        },
+        "hard": {
+          "label": "Sulit",
+          "description": "{cards} kartu per pemain · {decks, plural, one {# dek} other {# dek}}"
+        },
+        "memorizer": {
+          "label": "Hafalan",
+          "description": "{cards} kartu per pemain · {decks, plural, one {# dek} other {# dek}}"
+        },
+        "custom": {
+          "label": "Kustom",
+          "description": "Kamu memilih jumlah kartu dan dek"
+        }
+      },
+      "cardsEach": "Kartu per pemain",
+      "decks": "Dek",
+      "decrease": "Kurangi {label}",
+      "increase": "Tambah {label}",
+      "errors": {
+        "cardsRange": "Kartu per pemain harus antara {min} dan {max} (kisi maksimal 4 baris × 5 kolom).",
+        "deckRange": "Jumlah dek harus antara {min} dan {max}.",
+        "pileTooSmall": "Kartu tumpukan tengah tidak cukup: akan tersisa {remaining}, padahal masing-masing dari {playerCount} pemain butuh setidaknya satu kartu.",
+        "playerCount": "Permainan membutuhkan {min} hingga {max} pemain, tetapi ada {count}."
+      }
+    },
+    "footer": {
+      "start": "Mulai permainan",
+      "readyHost": "{count} pemain bergabung · siap saat kamu mau.",
+      "readyGuest": "{count} pemain bergabung · menunggu tuan rumah memulai.",
+      "waiting": "Menunggu {missing, plural, one {# pemain lagi} other {# pemain lagi}}…"
+    }
+  },
+  "Game": {
+    "header": {
+      "timer": "{seconds, plural, one {# detik tersisa} other {# detik tersisa}}"
+    },
+    "headline": {
+      "gameOver": "Permainan selesai",
+      "peekMine": "Lihat salah satu kartumu",
+      "peeking": "Sedang melihat kartu mereka",
+      "yourTurn": "Giliranmu",
+      "choosing": "{name} sedang memilih",
+      "turn": "Giliran {name}",
+      "dealing": "Membagikan…",
+      "matchWindow": "Jendela pencocokan",
+      "peekWindow": "Jendela mengintip",
+      "swapOwn": "Tukar dua kartu",
+      "maySwap": "{name} boleh menukar dua kartu",
+      "queenSwap": "Tukar Queen"
+    },
+    "seat": {
+      "reconnecting": "Menyambung ulang {time}",
+      "theirTurnClock": "Giliran mereka · {time}",
+      "theirTurn": "Giliran mereka",
+      "cards": "{count, plural, one {# kartu} other {# kartu}}"
+    },
+    "peek": {
+      "badge": "mengintip kartu {index}"
+    },
+    "event": {
+      "playerJoined": "{name} bergabung ke meja",
+      "playerLeft": "{name} meninggalkan meja",
+      "gameStarted": "Permainan telah dimulai",
+      "drew": "{name} menarik kartu",
+      "discardedJack": "{name} membuang Jack — semua bisa mengintip saat jendela ditutup",
+      "discarded": "{name} membuang {rank}",
+      "matchedJack": "{name} mencocokkan Jack — semua bisa mengintip saat jendela ditutup",
+      "matched": "{name} mencocokkan {rank} dan membuangnya",
+      "wrongBurn": "{name} salah membakar kartu",
+      "wrongBurnNoPenalty": "{name} salah membakar kartu — tanpa kartu penalti",
+      "queenGained": "{name} mendapat tukaran Queen",
+      "outForWindow": "{name} keluar dari jendela pencocokan ini",
+      "finishedMatching": "{name} selesai mencocokkan",
+      "swapped": "{name} menukar dua kartu",
+      "calledDutch": "{name} menyerukan Dutch",
+      "gameOver": "Permainan selesai"
+    },
+    "match": {
+      "heading": "Cocokkan {rank}",
+      "timerLabel": "Jendela pencocokan berakhir dalam {clock}",
+      "noMatch": "Tidak cocok",
+      "noMatchAria": "Tidak cocok — selesaikan pencocokan",
+      "done": "Selesai",
+      "progress": "{done}/{total} selesai",
+      "progressWaiting": "{done}/{total} selesai · menunggu {names}",
+      "body": {
+        "done": "Tidak ada yang cocok untukmu.",
+        "wrong": "Tebakan salah — ketuk kartu lain untuk mencoba lagi, atau pilih Tidak cocok.",
+        "correct": "Kamu mencocokkan {rank}. Ketuk kartu cocok lain untuk membakarnya, atau pilih Tidak cocok.",
+        "mine": "Kamu membuang {rank}. Ketuk kartu yang cocok untuk membakarnya, atau pilih Tidak cocok.",
+        "other": "{name} membuang {rank}. Bakar kartu yang cocok, atau pilih Tidak cocok."
+      },
+      "wrongHint": "Tebakan salah — ketuk kartu lain untuk mencoba lagi"
+    },
+    "hint": {
+      "tapToPeek": "Ketuk kartu untuk mengintipnya",
+      "selected": "Kartu dipilih — tukar dengannya atau buang kartu yang ditarik",
+      "tapToSwap": "Ketuk kartu untuk ditukar dengan kartu yang ditarik",
+      "noMatchWaiting": "Tidak cocok — menunggu yang lain",
+      "wrong": "Tebakan salah — ketuk kartu lain untuk mencoba lagi",
+      "matched": "Cocok! Ketuk kartu cocok lain atau pilih Tidak cocok",
+      "tapRank": "Ketuk kartu yang menurutmu cocok dengan {rank}",
+      "pickTwo": "Pilih dua kartu mana pun"
+    },
+    "queen": {
+      "pickPrompt": "Pilih dua kartu mana pun — kisi-kisimu atau kisi pemain lain — untuk ditukar.",
+      "pickSecond": "Pilih kartu kedua.",
+      "pickedBoth": "Kedua kartu dipilih. Tukar keduanya, atau lewati.",
+      "waiting": "Menunggu {name} menukar dua kartu…"
+    },
+    "status": {
+      "setupPeekMine": "Ketuk salah satu kartumu untuk mengintipnya.",
+      "setupPeekOthers": "Semua pemain sedang mengintip satu kartu.",
+      "turnDutch": "Ketuk tumpukan ambil, atau serukan Dutch untuk mengakhiri ronde.",
+      "turnDraw": "Ketuk tumpukan ambil.",
+      "waiting": "Menunggu {name}…",
+      "waitingPlayer": "Menunggu pemain…",
+      "choosing": "{name} sedang memilih…",
+      "drawnNoSelection": "Kamu menarik {rank} {suit}. Ketuk kartu untuk menukar, atau buang kartu yang ditarik.",
+      "drawnSelected": "Kartu dipilih. Tukar dengannya, ketuk lagi untuk membatalkan, atau buang kartu yang ditarik.",
+      "peekMine": "Lihat {count, plural, one {satu kartumu} other {# dari kartumu}}.",
+      "peekWaiting": "Jendela mengintip — menunggu yang lain."
+    },
+    "board": {
+      "turnStatus": "Status giliran",
+      "dutchCall": "Serukan Dutch",
+      "swapCards": "Tukar kartu",
+      "swapCardsAria": "Tukar dua kartu yang dipilih",
+      "skip": "Lewati",
+      "yourCards": "Kartumu",
+      "checking": "Memeriksa…",
+      "verbs": {
+        "peek": "Lihat",
+        "burn": "Bakar",
+        "pick": "Pilih",
+        "select": "Pilih"
+      },
+      "cardAction": "{verb} kartu {index}",
+      "selectCard": "Pilih kartu",
+      "opponents": "Lawan",
+      "pickCard": "{name} · pilih kartu",
+      "faceDownCount": "{count, plural, one {# kartu tertutup} other {# kartu tertutup}}",
+      "pickForSwap": "{count, plural, one {# kartu tertutup} other {# kartu tertutup}}, pilih satu untuk ditukar",
+      "pickCardAria": "{action} kartu tertutup {index} untuk ditukar",
+      "pick": "Pilih",
+      "unpick": "Batal pilih",
+      "noCards": "tidak ada kartu tersisa"
+    },
+    "center": {
+      "region": "Tumpukan tengah",
+      "draw": "Ambil · {count}",
+      "discardPile": "Tumpukan buangan",
+      "discard": "Buang",
+      "drawCard": "Ambil kartu",
+      "discardTop": "Kartu teratas buangan: {rank} {suit}",
+      "empty": "Tumpukan buangan kosong"
+    },
+    "drawn": {
+      "summary": "{rank} {suit}, {value, plural, one {# poin} other {# poin}}",
+      "region": "Kartu yang ditarik",
+      "instruction": "Ketuk kartu di tangan untuk memilihnya, lalu Tukar — atau buang kartu yang ditarik.",
+      "swapWithCard": "Tukar dengan kartu ini",
+      "swap": "Tukar",
+      "discard": "Buang",
+      "swapAriaSelected": "Tukar kartu yang ditarik dengan kartu {index}",
+      "swapAriaEmpty": "Pilih kartu di tangan untuk ditukar"
+    },
+    "dutchDialog": {
+      "title": "Serukan Dutch?",
+      "body": "Setiap pemain lain mendapat satu giliran lagi. Saat giliran kembali ke {name}, semua kisi dibuka dan total terendah menang.",
+      "bodySelf": "Setiap pemain lain mendapat satu giliran lagi. Saat giliran kembali kepadamu, semua kisi dibuka dan total terendah menang.",
+      "confirm": "Serukan Dutch",
+      "cancel": "Belum"
+    },
+    "announce": {
+      "gameOverTitle": "Permainan selesai!",
+      "gameOverCheck": "Lihat klasemen akhir.",
+      "gameOverInstant": "{name} mengosongkan kisi-kisinya — menang instan.",
+      "gameOverLowest": "{name} menang — total terendah {points, plural, one {# poin} other {# poin}}.",
+      "gameOverTie": "{names} seri untuk kemenangan — {points, plural, one {# poin} other {# poin}}.",
+      "gameOnTitle": "Permainan dimulai!",
+      "peekTitle": "Semua orang bisa mengintip!",
+      "peekDetail": "Lihat {count, plural, one {# kartu — ketuk salah satu milikmu.} other {# kartu — ketuk masing-masing.}}",
+      "turnTitle": "Giliran {name}",
+      "nextTurn": "Giliran berikutnya",
+      "turnMineDutch": "Ketuk tumpukan ambil — atau serukan Dutch.",
+      "turnMineDraw": "Ketuk tumpukan ambil untuk menarik.",
+      "turnWait": "Tunggu {name} menarik.",
+      "turnWaitDraw": "Menunggu penarikan berikutnya.",
+      "swapYouTitle": "Kamu menyerukan tukar!",
+      "swapYouDetail": "Pilih dua kartu mana pun di meja.",
+      "swapTitle": "{name} menyerukan tukar!",
+      "swapDefaultTitle": "Tukar dua kartu!",
+      "swapDetail": "{name} boleh menukar dua kartu mana pun.",
+      "swapDefaultDetail": "Pilih dua kartu mana pun di meja.",
+      "dutchTitle": "Seruan Dutch!",
+      "dutchYouDetail": "Kamu menyerukan Dutch — satu kartu tersisa.",
+      "dutchOtherDetail": "{name} menyerukan Dutch — satu kartu tersisa."
+    },
+    "menu": {
+      "open": "Buka menu permainan",
+      "title": "Menu",
+      "close": "Tutup menu",
+      "roomInfo": "Info ruang",
+      "room": "Ruang",
+      "practiceTable": "Meja latihan",
+      "playWithBots": "Main dengan bot",
+      "copyInvite": "Salin undangan",
+      "inviteCopied": "Undangan tersalin",
+      "copyLink": "Salin tautan undangan ini: {url}",
+      "activity": "Aktivitas",
+      "leaveConfirm": "Tinggalkan meja? Kursimu akan hangus; bergabung kembali dengan kode ruang untuk duduk lagi.",
+      "confirmLeave": "Ya, tinggalkan",
+      "stay": "Tetap di sini",
+      "leave": "Tinggalkan ruang"
+    },
+    "activity": {
+      "title": "Aktivitas",
+      "logAria": "Log aktivitas",
+      "close": "Tutup log aktivitas",
+      "nothing": "Belum ada apa-apa"
+    },
+    "connection": {
+      "lost": "Kamu kehilangan koneksi",
+      "reconnecting": "Menyambung ulang…",
+      "seatWaits": "Kursimu menunggu {time} sebelum hangus.",
+      "trying": "Mencoba menghubungi server permainan…"
+    },
+    "results": {
+      "calledDutch": "{name} menyerukan Dutch",
+      "roundOver": "Ronde selesai",
+      "wins": "{name} menang",
+      "tie": "{names} seri untuk kemenangan",
+      "instant": "{name} mengosongkan kisi-kisinya — menang instan",
+      "lowest": "Total terendah: {points, plural, one {# poin} other {# poin}}",
+      "playAgain": "Main lagi",
+      "starting": "Memulai…",
+      "waitingHost": "Menunggu {name} memulai permainan berikutnya…",
+      "leave": "Tinggalkan ruang",
+      "standings": "Klasemen akhir",
+      "pointsLowest": "Poin · terendah menang",
+      "youName": "{name} (kamu)",
+      "cardLabel": "{rank} {suit}, bernilai {value}",
+      "emptied": "Kisi kosong",
+      "waitingHostUnknown": "Menunggu tuan rumah memulai permainan berikutnya…"
+    }
+  },
+  "Errors": {
+    "generic": "Terjadi kesalahan. Coba lagi.",
+    "connectionFailed": "Tidak dapat menghubungi server permainan. Periksa koneksimu dan coba lagi.",
+    "timeout": "Server permainan tidak merespons. Coba lagi.",
+    "busy": "Permintaan lain masih diproses.",
+    "roomNotFound": "Ruang itu tidak ada.",
+    "roomStarted": "Permainan itu sudah dimulai.",
+    "roomNotStarted": "Permainan belum dimulai.",
+    "roomFull": "Ruang itu penuh.",
+    "nameTaken": "Nama itu sudah dipakai di ruang ini.",
+    "invalidSeatToken": "Kursimu tidak dapat dipulihkan. Gabung lagi dengan kode ruang.",
+    "playerNotFound": "Kamu tidak memiliki kursi di ruang ini.",
+    "notAllowed": "Hanya tuan rumah yang bisa melakukan itu.",
+    "wrongPhase": "Tindakan itu tidak tersedia saat ini.",
+    "notEnoughPlayers": "Meja ini membutuhkan 3–6 pemain untuk mulai.",
+    "invalidSettings": "Pengaturan ini tidak dapat digunakan dengan pemain saat ini.",
+    "notYourTurn": "Ini bukan giliranmu.",
+    "invalidTarget": "Kartu itu tidak dapat dipilih.",
+    "outOfRange": "Nilai itu di luar rentang.",
+    "alreadyUsed": "Itu sudah digunakan.",
+    "staleView": "Meja berubah — langkahmu tidak diterapkan. Coba lagi.",
+    "gameOver": "Ronde sudah berakhir.",
+    "emptyPile": "Tumpukan tengah kosong.",
+    "invalidAction": "Langkah itu tidak diizinkan.",
+    "invalidMessage": "Server permainan tidak dapat memahami permintaan itu.",
+    "noRoom": "Kamu tidak berada di ruang mana pun."
+  },
+  "Pages": {
+    "notFound": {
+      "eyebrow": "404",
+      "title": "Meja ini tidak ada di sini",
+      "body": "Tautannya mungkin salah ketik, atau ruangnya sudah ditutup.",
+      "home": "Kembali ke beranda"
+    },
+    "error": {
+      "eyebrow": "Terjadi kesalahan",
+      "title": "Meja mengalami kendala",
+      "body": "Coba lagi. Jika ada permainan yang sedang berjalan, kursimu disimpan sebentar.",
+      "retry": "Coba lagi",
+      "home": "Kembali ke beranda"
+    },
+    "globalError": {
+      "title": "Terjadi kesalahan",
+      "body": "Muat ulang halaman untuk mencoba lagi.",
+      "reload": "Muat ulang"
+    }
+  },
+  "Dev": {
+    "cards": {
+      "toolbarLabel": "Lab gerak kartu · Langkah 2",
+      "drawFocus": "Tarik & fokus",
+      "opponentDiscard": "Lawan buang",
+      "opponentSwap": "Lawan tukar",
+      "reset": "Atur ulang meja",
+      "timerAria": "{seconds, plural, one {# detik tersisa} other {# detik tersisa}}",
+      "chooseCard": "Pilih kartu",
+      "tapDraw": "Ketuk tumpukan ambil",
+      "selectedHint": "Kartu {index} dipilih — Tukar, atau buang kartu yang ditarik",
+      "swapHint": "Ketuk kartu untuk ditukar dengan kartu yang ditarik",
+      "lastTimeout": "Waktu giliran habis — server otomatis membuang kartu yang difokuskan.",
+      "lastDiscarded": "Membuang {rank} {suit} ({value, plural, one {# poin} other {# poin}}).",
+      "lastSwapped": "Ditukar: kartu yang ditarik masuk tertutup ke kartu {slot}; {rank} {suit} masuk ke buangan.",
+      "lastOpponentDiscard": "Lawan buang: kartu yang ditarik Maya terbang ke tumpukan buangan.",
+      "lastOpponentSwap": "Lawan tukar: kartu slot Jo terbang ke buangan dan kartu tertutup yang ditarik terbang ke slot.",
+      "metaTitle": "Lab gerak kartu · Dutch Call",
+      "metaDescription": "Playground khusus pengembangan untuk animasi kartu di meja."
+    }
+  }
+}

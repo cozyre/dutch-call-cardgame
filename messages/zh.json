@@ -1,0 +1,474 @@
+{
+  "Meta": {
+    "title": "Dutch Call",
+    "description": "Dutch Call 纸牌游戏的实时在线改编版。"
+  },
+  "Common": {
+    "language": "语言",
+    "howToPlay": "玩法说明",
+    "you": "你",
+    "someone": "某人",
+    "actions": {
+      "close": "关闭",
+      "dismissNotification": "关闭通知：{message}"
+    }
+  },
+  "Cards": {
+    "faceDown": "背面朝上的牌",
+    "faceLabel": "{suit}{rank}",
+    "cardWithValue": "{card}，价值 {value} 分",
+    "ranks": {
+      "A": "A",
+      "2": "2",
+      "3": "3",
+      "4": "4",
+      "5": "5",
+      "6": "6",
+      "7": "7",
+      "8": "8",
+      "9": "9",
+      "10": "10",
+      "J": "J",
+      "Q": "Q",
+      "K": "K"
+    },
+    "suits": {
+      "S": "黑桃",
+      "H": "红桃",
+      "D": "方块",
+      "C": "梅花"
+    }
+  },
+  "Home": {
+    "tagline": "交换、配对、记忆。只剩一张牌时，喊出 Dutch。",
+    "nameLabel": "你的名字",
+    "namePlaceholder": "输入你的名字",
+    "create": "创建游戏",
+    "creating": "创建中…",
+    "orJoin": "或加入好友的游戏",
+    "roomCodeLabel": "房间代码",
+    "join": "加入游戏",
+    "joinShort": "加入",
+    "joining": "加入中…",
+    "playWithBots": "与机器人对战",
+    "practiceNote": "与 2–5 个机器人进行一场完整练习赛。",
+    "errors": {
+      "enterName": "请输入你的名字。",
+      "roomCode": "请输入 6 位房间代码。",
+      "create": "无法创建房间。",
+      "join": "无法加入房间。"
+    }
+  },
+  "Help": {
+    "title": "玩法说明",
+    "subtitle": "规则一览。",
+    "close": "关闭玩法说明",
+    "intro": "3–6 人游玩。清空你的牌阵，或喊出 Dutch，以<lowest>最低总分</lowest>结束。",
+    "setup": {
+      "title": "准备",
+      "body": "根据房主选择的难度，每人获得 4–12 张背面朝上的牌。开始前，可私下查看其中一张。"
+    },
+    "turn": {
+      "title": "你的回合",
+      "body": "抽取中央牌堆顶的一张牌。你可以将它换入牌阵——被替换的牌进入弃牌堆——或直接弃掉抽到的牌。你有 30 秒。"
+    },
+    "match": {
+      "title": "配对窗口",
+      "body": "每当有牌被弃掉，所有玩家有 20 秒时间从自己的牌阵中烧掉同点数的牌。你可以反复尝试：烧对会移除该牌；猜错会短暂向你展示这张牌，然后从中央牌堆添加一张背面朝上的惩罚牌。完成后选择<noMatch>没有匹配</noMatch>——该选择不可撤销；所有玩家都完成后，窗口会提前关闭。"
+    },
+    "abilities": {
+      "title": "J 和 Q",
+      "body": "弃掉 J，所有玩家都可以查看自己的一张牌。弃掉 Q，你可以盲换任意两张牌，或跳过。"
+    },
+    "dutch": {
+      "title": "Dutch 宣告",
+      "body": "在你的回合只剩一张牌时，喊出 Dutch。当回合重新回到你手中时游戏结束。清空牌阵可直接获胜。"
+    },
+    "scoring": {
+      "title": "计分",
+      "body": "回合结束时，合计牌阵中剩余的牌。总分最低者获胜。",
+      "legend": "红 K 13 分 · 黑 K 0 分 · J 或 Q 10 分 · 数字牌按牌面计分。",
+      "redKing": "红 K",
+      "blackKing": "黑 K",
+      "jack": "J",
+      "queen": "Q",
+      "numberCard": "数字牌",
+      "points": "{points} 分"
+    },
+    "visuals": {
+      "peekOne": "查看一张",
+      "swapOrSkip": "交换或跳过",
+      "oneCard": "1 张牌"
+    }
+  },
+  "Lobby": {
+    "header": {
+      "title": "大厅",
+      "subtitle": "分享代码或链接。需要 3–6 名玩家才能开始。",
+      "leave": "离开房间"
+    },
+    "join": {
+      "title": "加入此房间",
+      "body": "输入你的名字以入座。",
+      "button": "加入游戏",
+      "joining": "加入中…",
+      "enterName": "请输入你的名字。",
+      "fallback": "无法加入房间。",
+      "nameLabel": "你的名字",
+      "namePlaceholder": "输入你的名字"
+    },
+    "roomCode": {
+      "label": "房间代码",
+      "copyInvite": "复制邀请链接",
+      "copyCode": "复制代码",
+      "copied": "已复制"
+    },
+    "players": {
+      "title": "玩家 {count}/{max}",
+      "host": "房主",
+      "you": "你",
+      "reconnecting": "正在重新连接…",
+      "waiting": "等待玩家…"
+    },
+    "practice": {
+      "title": "练习桌",
+      "note": "你和 {count} 个机器人——无需邀请码。",
+      "bots": "机器人",
+      "range": "{min}–{max} 个对手，取决于设置。",
+      "mostAllowed": "{count} 是当前设置允许的最大数量。",
+      "remove": "移除机器人",
+      "add": "添加机器人"
+    },
+    "settings": {
+      "title": "游戏设置",
+      "hostNote": "只有你能更改这些设置。",
+      "guestNote": "只有房主可以更改这些设置。",
+      "everyoneSees": "所有人可见。",
+      "choices": {
+        "easy": {
+          "label": "简单",
+          "description": "{cards} 张牌/人 · {decks} 副牌"
+        },
+        "normal": {
+          "label": "标准",
+          "description": "{cards} 张牌/人 · {decks} 副牌"
+        },
+        "tricky": {
+          "label": "进阶",
+          "description": "{cards} 张牌/人 · {decks} 副牌"
+        },
+        "hard": {
+          "label": "困难",
+          "description": "{cards} 张牌/人 · {decks} 副牌"
+        },
+        "memorizer": {
+          "label": "记忆",
+          "description": "{cards} 张牌/人 · {decks} 副牌"
+        },
+        "custom": {
+          "label": "自定义",
+          "description": "由你选择牌数和牌堆数"
+        }
+      },
+      "cardsEach": "每人牌数",
+      "decks": "牌堆数",
+      "decrease": "减少{label}",
+      "increase": "增加{label}",
+      "errors": {
+        "cardsRange": "每人牌数必须在 {min} 到 {max} 之间（牌阵上限为 4 行 × 5 列）。",
+        "deckRange": "牌堆数必须在 {min} 到 {max} 之间。",
+        "pileTooSmall": "中央牌堆的牌不够：还剩 {remaining} 张，但 {playerCount} 名玩家每人至少需要一张。",
+        "playerCount": "游戏需要 {min} 至 {max} 名玩家，当前为 {count} 人。"
+      }
+    },
+    "footer": {
+      "start": "开始游戏",
+      "readyHost": "已有 {count} 名玩家加入 · 准备好即可开始。",
+      "readyGuest": "已有 {count} 名玩家加入 · 等待房主开始。",
+      "waiting": "还差 {missing} 名玩家…"
+    }
+  },
+  "Game": {
+    "header": {
+      "timer": "剩余 {seconds} 秒"
+    },
+    "headline": {
+      "gameOver": "游戏结束",
+      "peekMine": "查看你的一张牌",
+      "peeking": "正在查看他们的牌",
+      "yourTurn": "你的回合",
+      "choosing": "{name} 正在选择",
+      "turn": "{name} 的回合",
+      "dealing": "发牌中…",
+      "matchWindow": "配对窗口",
+      "peekWindow": "查看窗口",
+      "swapOwn": "交换两张牌",
+      "maySwap": "{name} 可以交换两张牌",
+      "queenSwap": "Queen 交换"
+    },
+    "seat": {
+      "reconnecting": "正在重新连接 {time}",
+      "theirTurnClock": "他们的回合 · {time}",
+      "theirTurn": "他们的回合",
+      "cards": "{count} 张牌"
+    },
+    "peek": {
+      "badge": "正在查看第 {index} 张牌"
+    },
+    "event": {
+      "playerJoined": "{name} 加入了牌桌",
+      "playerLeft": "{name} 离开了牌桌",
+      "gameStarted": "游戏已开始",
+      "drew": "{name} 抽了一张牌",
+      "discardedJack": "{name} 弃掉了 J——窗口关闭时所有人都可以查看一张牌",
+      "discarded": "{name} 弃掉了 {rank}",
+      "matchedJack": "{name} 匹配了 J——窗口关闭时所有人都可以查看一张牌",
+      "matched": "{name} 匹配了 {rank} 并将其弃掉",
+      "wrongBurn": "{name} 烧错了牌",
+      "wrongBurnNoPenalty": "{name} 烧错了牌——没有惩罚牌",
+      "queenGained": "{name} 获得了一次 Queen 交换",
+      "outForWindow": "{name} 退出了本次配对窗口",
+      "finishedMatching": "{name} 已完成配对",
+      "swapped": "{name} 交换了两张牌",
+      "calledDutch": "{name} 喊出了 Dutch",
+      "gameOver": "游戏结束"
+    },
+    "match": {
+      "heading": "匹配 {rank}",
+      "timerLabel": "配对窗口将在 {clock} 后结束",
+      "noMatch": "没有匹配",
+      "noMatchAria": "没有匹配——结束配对",
+      "done": "已完成",
+      "progress": "已完成 {done}/{total}",
+      "progressWaiting": "已完成 {done}/{total} · 等待 {names}",
+      "body": {
+        "done": "你没有匹配。",
+        "wrong": "猜错了——点按另一张牌重试，或选择没有匹配。",
+        "correct": "你匹配了 {rank}。点按另一张匹配的牌将其烧掉，或选择没有匹配。",
+        "mine": "你弃掉了 {rank}。点按一张匹配的牌将其烧掉，或选择没有匹配。",
+        "other": "{name} 弃掉了 {rank}。烧掉一张匹配的牌，或选择没有匹配。"
+      },
+      "wrongHint": "猜错了——点按另一张牌重试"
+    },
+    "hint": {
+      "tapToPeek": "点按一张牌查看",
+      "selected": "已选牌——与其交换或弃掉抽到的牌",
+      "tapToSwap": "点按一张牌与抽到的牌交换",
+      "noMatchWaiting": "没有匹配——等待其他玩家",
+      "wrong": "猜错了——点按另一张牌重试",
+      "matched": "匹配成功！点按另一张匹配牌或选择没有匹配",
+      "tapRank": "点按一张你认为匹配 {rank} 的牌",
+      "pickTwo": "任选两张牌"
+    },
+    "queen": {
+      "pickPrompt": "任选两张牌——你的牌阵或他人的牌阵——进行交换。",
+      "pickSecond": "选择第二张牌。",
+      "pickedBoth": "已选好两张牌。交换它们，或跳过。",
+      "waiting": "等待 {name} 交换两张牌…"
+    },
+    "status": {
+      "setupPeekMine": "点按你的一张牌查看。",
+      "setupPeekOthers": "所有人都在查看一张牌。",
+      "turnDutch": "点按抽牌堆，或喊出 Dutch 结束本回合。",
+      "turnDraw": "点按抽牌堆。",
+      "waiting": "等待 {name}…",
+      "waitingPlayer": "等待玩家…",
+      "choosing": "{name} 正在选择…",
+      "drawnNoSelection": "你抽到了{suit}{rank}。点按一张牌交换，或弃掉抽到的牌。",
+      "drawnSelected": "已选牌。与其交换，再次点按可取消，或弃掉抽到的牌。",
+      "peekMine": "可查看自己的 {count} 张牌。",
+      "peekWaiting": "查看窗口——等待其他玩家。"
+    },
+    "board": {
+      "turnStatus": "回合状态",
+      "dutchCall": "喊 Dutch",
+      "swapCards": "交换牌",
+      "swapCardsAria": "交换选中的两张牌",
+      "skip": "跳过",
+      "yourCards": "你的牌",
+      "checking": "检查中…",
+      "verbs": {
+        "peek": "查看",
+        "burn": "烧掉",
+        "pick": "选择",
+        "select": "选择"
+      },
+      "cardAction": "{verb}第 {index} 张牌",
+      "selectCard": "选择牌",
+      "opponents": "对手",
+      "pickCard": "{name} · 选择牌",
+      "faceDownCount": "{count} 张背面朝上的牌",
+      "pickForSwap": "{count} 张背面朝上的牌，选择一张用于交换",
+      "pickCardAria": "{action}第 {index} 张背面朝上的牌用于交换",
+      "pick": "选择",
+      "unpick": "取消选择",
+      "noCards": "没有牌了"
+    },
+    "center": {
+      "region": "中央牌堆",
+      "draw": "抽牌 · {count}",
+      "discardPile": "弃牌堆",
+      "discard": "弃牌",
+      "drawCard": "抽一张牌",
+      "discardTop": "弃牌堆顶牌：{suit}{rank}",
+      "empty": "弃牌堆为空"
+    },
+    "drawn": {
+      "summary": "{suit}{rank}，{value} 分",
+      "region": "抽到的牌",
+      "instruction": "点按一张手牌选中它，然后交换——或弃掉抽到的牌。",
+      "swapWithCard": "与此牌交换",
+      "swap": "交换",
+      "discard": "弃牌",
+      "swapAriaSelected": "将抽到的牌与第 {index} 张牌交换",
+      "swapAriaEmpty": "选择一张手牌进行交换"
+    },
+    "dutchDialog": {
+      "title": "喊 Dutch？",
+      "body": "其他每位玩家再行动一回合。当轮到 {name} 时，所有牌阵亮出，总分最低者获胜。",
+      "bodySelf": "其他每位玩家再行动一回合。当再次轮到你时，所有牌阵亮出，总分最低者获胜。",
+      "confirm": "喊 Dutch",
+      "cancel": "再等等"
+    },
+    "announce": {
+      "gameOverTitle": "游戏结束！",
+      "gameOverCheck": "查看最终排名。",
+      "gameOverInstant": "{name} 清空了牌阵——立即获胜。",
+      "gameOverLowest": "{name} 获胜——最低总分 {points} 分。",
+      "gameOverTie": "{names} 并列获胜——{points} 分。",
+      "gameOnTitle": "游戏开始！",
+      "peekTitle": "所有人都可以查看！",
+      "peekDetail": "查看 {count} 张牌——逐一点按你的牌。",
+      "turnTitle": "{name} 的回合",
+      "nextTurn": "下个回合",
+      "turnMineDutch": "点按抽牌堆——或喊出 Dutch。",
+      "turnMineDraw": "点按抽牌堆抽牌。",
+      "turnWait": "等待 {name} 抽牌。",
+      "turnWaitDraw": "等待下一次抽牌。",
+      "swapYouTitle": "你发起交换！",
+      "swapYouDetail": "在牌桌上任选两张牌。",
+      "swapTitle": "{name} 发起交换！",
+      "swapDefaultTitle": "交换两张牌！",
+      "swapDetail": "{name} 可以交换任意两张牌。",
+      "swapDefaultDetail": "在牌桌上任选两张牌。",
+      "dutchTitle": "Dutch 宣告！",
+      "dutchYouDetail": "你喊出了 Dutch——只剩一张牌。",
+      "dutchOtherDetail": "{name} 喊出了 Dutch——只剩一张牌。"
+    },
+    "menu": {
+      "open": "打开游戏菜单",
+      "title": "菜单",
+      "close": "关闭菜单",
+      "roomInfo": "房间信息",
+      "room": "房间",
+      "practiceTable": "练习桌",
+      "playWithBots": "与机器人对战",
+      "copyInvite": "复制邀请",
+      "inviteCopied": "邀请已复制",
+      "copyLink": "复制此邀请链接：{url}",
+      "activity": "动态",
+      "leaveConfirm": "离开牌桌？你的座位将被放弃；可使用房间代码重新加入。",
+      "confirmLeave": "确认离开",
+      "stay": "留下",
+      "leave": "离开房间"
+    },
+    "activity": {
+      "title": "动态",
+      "logAria": "动态记录",
+      "close": "关闭动态记录",
+      "nothing": "暂无动态"
+    },
+    "connection": {
+      "lost": "与服务器的连接已断开",
+      "reconnecting": "正在重新连接…",
+      "seatWaits": "你的座位会保留 {time}，之后将被释放。",
+      "trying": "正在尝试连接游戏服务器…"
+    },
+    "results": {
+      "calledDutch": "{name} 喊出了 Dutch",
+      "roundOver": "回合结束",
+      "wins": "{name} 获胜",
+      "tie": "{names} 并列获胜",
+      "instant": "{name} 清空了牌阵——立即获胜",
+      "lowest": "最低总分：{points} 分",
+      "playAgain": "再玩一局",
+      "starting": "开始中…",
+      "waitingHost": "等待 {name} 开始下一局…",
+      "leave": "离开房间",
+      "standings": "最终排名",
+      "pointsLowest": "分数 · 最低者胜",
+      "youName": "{name}（你）",
+      "cardLabel": "{suit}{rank}，价值 {value} 分",
+      "emptied": "已清空牌阵",
+      "waitingHostUnknown": "等待房主开始下一局…"
+    }
+  },
+  "Errors": {
+    "generic": "出了点问题，请重试。",
+    "connectionFailed": "无法连接游戏服务器。请检查网络后重试。",
+    "timeout": "游戏服务器没有响应，请重试。",
+    "busy": "另一个请求仍在处理中。",
+    "roomNotFound": "该房间不存在。",
+    "roomStarted": "该游戏已经开始。",
+    "roomNotStarted": "游戏尚未开始。",
+    "roomFull": "该房间已满。",
+    "nameTaken": "此房间中该名字已被占用。",
+    "invalidSeatToken": "无法恢复你的座位。请使用房间代码重新加入。",
+    "playerNotFound": "你在此房间中没有座位。",
+    "notAllowed": "只有房主可以这样做。",
+    "wrongPhase": "当前无法执行该操作。",
+    "notEnoughPlayers": "此牌桌需要 3–6 名玩家才能开始。",
+    "invalidSettings": "当前玩家数量无法使用这些设置。",
+    "notYourTurn": "现在不是你的回合。",
+    "invalidTarget": "无法选择那些牌。",
+    "outOfRange": "该数值超出范围。",
+    "alreadyUsed": "这已经被使用过了。",
+    "staleView": "牌桌已变化——你的操作未生效，请重试。",
+    "gameOver": "本回合已经结束。",
+    "emptyPile": "中央牌堆为空。",
+    "invalidAction": "不允许该操作。",
+    "invalidMessage": "游戏服务器无法理解该请求。",
+    "noRoom": "你不在任何房间中。"
+  },
+  "Pages": {
+    "notFound": {
+      "eyebrow": "404",
+      "title": "这里没有这张牌桌",
+      "body": "链接可能有误，或房间已关闭。",
+      "home": "返回首页"
+    },
+    "error": {
+      "eyebrow": "出了点问题",
+      "title": "牌桌遇到了一点问题",
+      "body": "请重试。如果游戏正在进行，你的座位会暂时保留。",
+      "retry": "重试",
+      "home": "返回首页"
+    },
+    "globalError": {
+      "title": "出了点问题",
+      "body": "重新加载页面以重试。",
+      "reload": "重新加载"
+    }
+  },
+  "Dev": {
+    "cards": {
+      "toolbarLabel": "卡牌动效实验室 · 第 2 步",
+      "drawFocus": "抽牌并聚焦",
+      "opponentDiscard": "对手弃牌",
+      "opponentSwap": "对手交换",
+      "reset": "重置牌桌",
+      "timerAria": "剩余 {seconds} 秒",
+      "chooseCard": "选择一张牌",
+      "tapDraw": "点按抽牌堆",
+      "selectedHint": "已选中第 {index} 张牌——交换，或弃掉抽到的牌",
+      "swapHint": "点按一张牌与抽到的牌交换",
+      "lastTimeout": "回合计时结束——服务器自动弃掉了聚焦的牌。",
+      "lastDiscarded": "弃掉了{suit}{rank}（{value} 分）。",
+      "lastSwapped": "已交换：抽到的牌背面朝上放入第 {slot} 张牌；{suit}{rank} 进入弃牌堆。",
+      "lastOpponentDiscard": "对手弃牌：Maya 抽到的牌飞入弃牌堆。",
+      "lastOpponentSwap": "对手交换：Jo 的槽位牌飞入弃牌堆，一张背面朝上的抽牌飞入该槽位。",
+      "metaTitle": "卡牌动效实验室 · Dutch Call",
+      "metaDescription": "仅用于开发的牌桌卡牌动画试验场。"
+    }
+  }
+}

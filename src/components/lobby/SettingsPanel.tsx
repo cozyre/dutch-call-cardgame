@@ -1,6 +1,8 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { cn } from "@/lib/format";
+import { useLiveText } from "@/i18n/use-live-text";
 import {
   DIFFICULTY_PRESETS,
   MAX_CARDS_PER_PLAYER,
@@ -25,25 +27,13 @@ interface SettingsPanelProps {
   onCustomDecks: (decks: number) => void;
 }
 
-interface Option {
-  key: DifficultyPreset | "custom";
-  label: string;
-  description: string;
-}
-
-const OPTIONS: Option[] = [
-  ...PRESET_ORDER.map((key) => {
-    const preset = DIFFICULTY_PRESETS[key];
-    return {
-      key,
-      label: preset.label,
-      description: `${preset.cardsPerPlayer} cards each · ${preset.deckCount} ${
-        preset.deckCount === 1 ? "deck" : "decks"
-      }`,
-    };
-  }),
-  { key: "custom", label: "Custom", description: "You choose cards and decks" },
-];
+const PRESET_COPY = {
+  easy: { label: "choices.easy.label", description: "choices.easy.description" },
+  normal: { label: "choices.normal.label", description: "choices.normal.description" },
+  tricky: { label: "choices.tricky.label", description: "choices.tricky.description" },
+  hard: { label: "choices.hard.label", description: "choices.hard.description" },
+  memorizer: { label: "choices.memorizer.label", description: "choices.memorizer.description" },
+} as const;
 
 /**
  * Host settings: preset pills on mobile, full rows on desktop. Guests see
@@ -61,9 +51,56 @@ export function SettingsPanel({
   onCustomCards,
   onCustomDecks,
 }: SettingsPanelProps) {
+  const t = useTranslations("Lobby.settings");
+  const errorsT = useTranslations("Lobby.settings.errors");
   const isCustom = preset === "custom";
   const cards = isCustom ? customCards : settings.cardsPerPlayer;
   const decks = isCustom ? customDecks : settings.deckCount;
+  const errorLines = errors.map((issue, index) => ({
+    key: `${issue.field}-${issue.code}-${index}`,
+    text: errorText(issue),
+  }));
+  const liveErrors = useLiveText(
+    errors.length === 0 ? "settings-error:none" : JSON.stringify(errors),
+    errorLines.map((line) => line.text).join(" "),
+  );
+  const options = [
+    ...PRESET_ORDER.map((key) => {
+      const definition = DIFFICULTY_PRESETS[key];
+      return {
+        key,
+        label: t(PRESET_COPY[key].label),
+        description: t(PRESET_COPY[key].description, {
+          cards: definition.cardsPerPlayer,
+          decks: definition.deckCount,
+        }),
+      };
+    }),
+    {
+      key: "custom" as const,
+      label: t("choices.custom.label"),
+      description: t("choices.custom.description"),
+    },
+  ];
+
+  function errorText(issue: SettingsError): string {
+    if (issue.code === "PILE_TOO_SMALL") {
+      return errorsT("pileTooSmall", {
+        remaining: issue.remaining,
+        playerCount: issue.playerCount,
+      });
+    }
+    if (issue.code === "INVALID_PLAYER_COUNT") {
+      return errorsT("playerCount", {
+        min: issue.minPlayers,
+        max: issue.maxPlayers,
+        count: issue.count,
+      });
+    }
+    return issue.field === "cardsPerPlayer"
+      ? errorsT("cardsRange", { min: issue.min, max: issue.max })
+      : errorsT("deckRange", { min: issue.min, max: issue.max });
+  }
 
   function choose(key: DifficultyPreset | "custom") {
     if (!isHost) return;
@@ -76,16 +113,14 @@ export function SettingsPanel({
 
   return (
     <section className="rounded-panel bg-raised p-4 md:p-6">
-      <h2 className="text-h2 text-tile">Game settings</h2>
+      <h2 className="text-h2 text-tile">{t("title")}</h2>
       <p className="mt-3 text-caption text-glaze">
-        {isHost
-          ? "Only you can change these."
-          : "Only the host can change these."}
-        <span className="hidden md:inline"> Everyone sees them.</span>
+        {t(isHost ? "hostNote" : "guestNote")}
+        <span className="hidden md:inline"> {t("everyoneSees")}</span>
       </p>
 
       <div className="mt-4 flex flex-wrap gap-2 md:hidden">
-        {OPTIONS.map((option) => {
+        {options.map((option) => {
           const selected = preset === option.key;
           return (
             <button
@@ -110,7 +145,7 @@ export function SettingsPanel({
       </div>
 
       <div className="mt-3 hidden flex-col gap-[13.5px] md:flex">
-        {OPTIONS.map((option) => {
+        {options.map((option) => {
           const selected = preset === option.key;
           return (
             <button
@@ -169,14 +204,17 @@ export function SettingsPanel({
       ) : null}
 
       {errors.length > 0 ? (
-        <div className="mt-3 flex flex-col gap-1" role="alert">
-          {errors.map((issue) => (
-            <p key={`${issue.field}-${issue.code}`} className="text-caption text-danger">
-              {issue.message}
+        <div className="mt-3 flex flex-col gap-1">
+          {errorLines.map((line) => (
+            <p key={line.key} className="text-caption text-danger">
+              {line.text}
             </p>
           ))}
         </div>
       ) : null}
+      <p className="sr-only" role="alert">
+        {liveErrors}
+      </p>
     </section>
   );
 }
@@ -198,10 +236,11 @@ function StatsGrid({
   onCards,
   onDecks,
 }: StatsGridProps) {
+  const t = useTranslations("Lobby.settings");
   return (
     <div className={cn("grid grid-cols-2 gap-3", className)}>
       <Stat
-        label="Cards each"
+        label={t("cardsEach")}
         value={cards}
         min={MIN_CARDS_PER_PLAYER}
         max={MAX_CARDS_PER_PLAYER}
@@ -209,7 +248,7 @@ function StatsGrid({
         onChange={onCards}
       />
       <Stat
-        label="Decks"
+        label={t("decks")}
         value={decks}
         min={MIN_DECK_COUNT}
         max={MAX_DECK_COUNT}
@@ -230,13 +269,14 @@ interface StatProps {
 }
 
 function Stat({ label, value, min, max, editable, onChange }: StatProps) {
+  const t = useTranslations("Lobby.settings");
   return (
     <div>
       <p className="text-caption text-glaze">{label}</p>
       {editable ? (
         <div className="mt-1 flex items-center justify-between gap-1">
           <StepButton
-            label={`Decrease ${label.toLowerCase()}`}
+            label={t("decrease", { label: label.toLowerCase() })}
             disabled={value <= min}
             onClick={() => onChange(value - 1)}
           >
@@ -244,7 +284,7 @@ function Stat({ label, value, min, max, editable, onChange }: StatProps) {
           </StepButton>
           <span className="text-h1 text-tile">{value}</span>
           <StepButton
-            label={`Increase ${label.toLowerCase()}`}
+            label={t("increase", { label: label.toLowerCase() })}
             disabled={value >= max}
             onClick={() => onChange(value + 1)}
           >

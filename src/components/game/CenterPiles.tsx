@@ -4,7 +4,8 @@ import { Card } from "@/components/card/Card";
 import { CARD_SIZES, type CardSize } from "@/components/card/CardBack";
 import type { GameView } from "@/game/types";
 import { cn } from "@/lib/format";
-import { rankLabel } from "./game-ui";
+import { useTranslations } from "next-intl";
+import { useMessageFormatter } from "@/i18n/use-message";
 
 interface CenterPilesProps {
   view: GameView;
@@ -55,6 +56,8 @@ export function CenterPiles({
   // The center piles read as the same card family as the hand: L on desktop,
   // M on mobile, and S on a short phone so both piles plus their captions
   // fit without forcing a page scroll.
+  const t = useTranslations("Game.center");
+  const format = useMessageFormatter();
   const mobileSize: CardSize = compact ? "S" : "M";
   const pileSize: CardSize = desktop ? "L" : mobileSize;
   const width = CARD_SIZES[pileSize].width;
@@ -69,19 +72,24 @@ export function CenterPiles({
 
   return (
     <section
-      aria-label="Center piles"
+      aria-label={t("region")}
       className={cn(
         "flex w-full items-center justify-center gap-8 rounded-panel bg-raised px-3 md:gap-16 md:px-10 lg:gap-20",
         compact ? "py-1.5" : "py-2.5 md:py-4",
       )}
     >
-      <Pile caption={`Draw · ${view.drawPileCount}`}>
+      <Pile
+        caption={format({
+          key: "Game.center.draw",
+          values: { count: view.drawPileCount },
+        })}
+      >
         {canDraw ? (
           <button
             type="button"
             onClick={onDraw}
             data-pile="draw"
-            aria-label="Draw a card"
+            aria-label={t("drawCard")}
             className="rounded-card ring-2 ring-oranje ring-offset-2 ring-offset-raised outline-none transition-transform motion-reduce:transition-none hover:brightness-110 active:scale-95 focus-visible:ring-oranje focus-visible:ring-offset-2"
           >
             <div
@@ -102,7 +110,7 @@ export function CenterPiles({
         )}
       </Pile>
 
-      <Pile caption={desktop ? "Discard pile" : "Discard"}>
+      <Pile caption={desktop ? t("discardPile") : t("discard")}>
         {discardTop && discardFace ? (
           <div
             data-pile="discard"
@@ -116,7 +124,10 @@ export function CenterPiles({
               cardId={discardTop.cardId}
               face={discardFace}
               width={width}
-              faceLabel={`Discard top: ${rankLabel(discardTop.rank)} of ${suitName(discardTop.suit)}`}
+              faceLabel={format({
+                key: "Game.center.discardTop",
+                values: { rank: discardTop.rank, suit: discardTop.suit },
+              })}
             />
           </div>
         ) : (
@@ -127,7 +138,7 @@ export function CenterPiles({
               width,
               height: CARD_SIZES[pileSize].height,
             }}
-            aria-label="The discard pile is empty"
+            aria-label={t("empty")}
           />
         )}
       </Pile>
@@ -144,15 +155,3 @@ function Pile({ caption, children }: { caption: string; children: React.ReactNod
   );
 }
 
-function suitName(suit: string): string {
-  switch (suit) {
-    case "H":
-      return "hearts";
-    case "D":
-      return "diamonds";
-    case "C":
-      return "clubs";
-    default:
-      return "spades";
-  }
-}

@@ -26,8 +26,8 @@
   --radius-pill: 999px;
 
   /* type families */
-  --font-ui: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
+  --font-ui: var(--font-bricolage), var(--font-noto-sans-sc), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-fraunces), var(--font-noto-sans-sc), ui-serif, Georgia, serif;
 
   /* type scale */
   --text-display-xl: 64px;

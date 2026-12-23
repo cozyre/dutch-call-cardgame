@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { cn } from "@/lib/format";
 import { Card } from "@/components/card/Card";
 import { CARD_SIZES } from "@/components/card/CardBack";
@@ -45,6 +46,7 @@ export function CardSlot({
   hidden = false,
   layout = false,
 }: CardSlotProps) {
+  const t = useTranslations("Game.board");
   const interactive = state === "selectable" || state === "selected";
   const face =
     showFace && card.revealed
@@ -83,7 +85,7 @@ export function CardSlot({
     <Card
       {...shared}
       onClick={onClick}
-      actionLabel={actionLabel ?? "Select card"}
+      actionLabel={actionLabel ?? t("selectCard")}
       pressed={state === "selected"}
     />
   );

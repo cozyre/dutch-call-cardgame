@@ -1,5 +1,8 @@
+"use client";
+
 import type { Rank, Suit } from "@/game/types";
 import { cn } from "@/lib/format";
+import { useCardTerms } from "@/i18n/use-card-terms";
 import { CARD_SIZES, type CardSize } from "./CardBack";
 import { SUIT_PATHS } from "./SuitGlyph";
 
@@ -91,29 +94,6 @@ interface CardFaceProps {
   label?: string;
 }
 
-const SUIT_NAMES: Record<Suit, string> = {
-  S: "spades",
-  H: "hearts",
-  D: "diamonds",
-  C: "clubs",
-};
-
-const RANK_NAMES: Record<Rank, string> = {
-  A: "ace",
-  "2": "two",
-  "3": "three",
-  "4": "four",
-  "5": "five",
-  "6": "six",
-  "7": "seven",
-  "8": "eight",
-  "9": "nine",
-  "10": "ten",
-  J: "jack",
-  Q: "queen",
-  K: "king",
-};
-
 /**
  * A real card face rendered from the server-provided rank + suit.
  * Vector pips for 2–10, a large suit for the ace, and a letterform for the
@@ -127,6 +107,7 @@ export function CardFace({
   className,
   label,
 }: CardFaceProps) {
+  const { cardName } = useCardTerms();
   const { width, height } = CARD_SIZES[size];
   const color = suit === "H" || suit === "D" ? "var(--color-suit-red)" : "var(--color-ink)";
   const suitPath = SUIT_PATHS[suit];
@@ -138,7 +119,7 @@ export function CardFace({
       viewBox="0 0 92 130"
       className={cn("block", fluid && "h-full w-full", className)}
       role="img"
-      aria-label={label ?? `${RANK_NAMES[rank]} of ${SUIT_NAMES[suit]}`}
+      aria-label={label ?? cardName(rank, suit)}
     >
       <rect
         width="92"

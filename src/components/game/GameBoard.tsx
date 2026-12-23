@@ -1,8 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MotionConfig } from "motion/react";
+import { useTranslations } from "next-intl";
 import type { ConnectionStatus, GameClient } from "@/lib/client/game-client";
+import { errorMessage } from "@/i18n/errors";
+import { UNKNOWN_NAME, type UiMessage } from "@/i18n/messages";
+import { useMessageFormatter } from "@/i18n/use-message";
 import type { Action, GameEvent, GameView, Target } from "@/game/types";
 import type { LobbyView } from "@/server/protocol";
 import { cn } from "@/lib/format";
@@ -95,8 +99,8 @@ export function GameBoard({
   // second swap in one turn.
   const [eventAnnouncement, setEventAnnouncement] = useState<{
     id: number;
-    title: string;
-    detail: string;
+    title: UiMessage;
+    detail: UiMessage;
   } | null>(null);
   const [queenSwapNonce, setQueenSwapNonce] = useState(0);
   const announcementId = useRef(0);
@@ -239,7 +243,7 @@ export function GameBoard({
   };
 
   useEffect(() => {
-    const pushToast = (message: string, tone: ToastItem["tone"]) => {
+    const pushToast = (message: UiMessage, tone: ToastItem["tone"]) => {
       toastId.current += 1;
       const item: ToastItem = {
         id: toastId.current,
@@ -262,13 +266,17 @@ export function GameBoard({
           (player) => player.id === event.playerId,
         );
         announcementId.current += 1;
+        const callerName = caller?.name ?? UNKNOWN_NAME;
         setEventAnnouncement({
           id: announcementId.current,
-          title: "Dutch Call!",
+          title: { key: "Game.announce.dutchTitle" },
           detail:
             event.playerId === viewer.youId
-              ? "You called Dutch — one card left."
-              : `${caller?.name ?? "A player"} called Dutch — one card left.`,
+              ? { key: "Game.announce.dutchYouDetail" }
+              : {
+                  key: "Game.announce.dutchOtherDetail",
+                  values: { name: callerName },
+                },
         });
       }
       if (event.type === "queenSwapped") {
@@ -295,7 +303,7 @@ export function GameBoard({
       if (error.code === "STALE_VIEW" && Date.now() - lastOwnBurnAt.current < 2_000) {
         return;
       }
-      pushToast(error.message, "danger");
+      pushToast(errorMessage(error.code), "danger");
     });
     const unsubscribeStatus = client.onStatus(setStatus);
 
@@ -406,7 +414,7 @@ export function GameBoard({
   const hostName =
     lobby?.players.find((player) => player.isHost)?.name ??
     view.players.find((player) => player.isHost)?.name ??
-    "the host";
+    null;
 
   // Failures (not host / wrong phase / too few players) arrive through the
   // standard game:error → toast path; no local pre-checks.
@@ -429,6 +437,18 @@ export function GameBoard({
       toasts={toasts}
       onDismiss={dismissToast}
       connection={connectionNode}
+    />
+  );
+
+  // Available on both the table and the results screen (language, room info,
+  // activity, leave), so the language row can be reached at every phase.
+  const menuNode = (
+    <GameMenu
+      code={code}
+      practice={practice}
+      settingsLabel={settingsLabel}
+      feed={feed}
+      onLeave={onLeave}
     />
   );
 
@@ -465,6 +485,7 @@ export function GameBoard({
           view={view}
           isHost={isHost}
           hostName={hostName}
+          menu={menuNode}
           pending={rematchPending}
           onRematch={onRematch}
           onLeave={onLeave}
@@ -475,9 +496,7 @@ export function GameBoard({
           client={client}
           view={view}
           now={now}
-          code={code}
-          settingsLabel={settingsLabel}
-          practice={practice}
+          menu={menuNode}
           feed={feed}
           focusMode={focusMode}
           locked={locked}
@@ -504,9 +523,7 @@ interface GameSurfaceProps {
   client: GameClient;
   view: GameView;
   now: number;
-  code: string;
-  settingsLabel: string | null;
-  practice: boolean;
+  menu: ReactNode;
   feed: ToastItem[];
   /** The viewer is in the draw-focus stage (hand + timer stay bright). */
   focusMode: boolean;
@@ -533,9 +550,7 @@ function GameSurface({
   client,
   view,
   now,
-  code,
-  settingsLabel,
-  practice,
+  menu,
   feed,
   focusMode,
   locked,
@@ -549,6 +564,8 @@ function GameSurface({
   onCaptureFlightSource,
   onLeave,
 }: GameSurfaceProps) {
+  const t = useTranslations("Game.board");
+  const format = useMessageFormatter();
   const [queenPicks, setQueenPicks] = useState<Target[]>([]);
   const [peeked, setPeeked] = useState<ReadonlySet<number>>(new Set());
   const [dutchConfirm, setDutchConfirm] = useState(false);
@@ -787,16 +804,16 @@ function GameSurface({
   const ownCardsCaption =
     ownPending &&
     (view.stepKind === "matchWindow" || view.stepKind === "awaitChoice")
-      ? "Checking…"
+      ? ({ key: "Game.board.checking" } as const)
       : baseOwnCardsHint;
   const ownActionVerb =
     view.stepKind === "setupPeek" || view.stepKind === "awaitPeek"
-      ? "Peek at"
+      ? t("verbs.peek")
       : view.stepKind === "matchWindow"
-        ? "Burn"
+        ? t("verbs.burn")
         : view.stepKind === "awaitQueenSwap"
-          ? "Pick"
-          : "Select";
+          ? t("verbs.pick")
+          : t("verbs.select");
   const showBanner = view.stepKind === "matchWindow" && view.matchWindow !== null;
 
   return (
@@ -807,15 +824,7 @@ function GameSurface({
             view={view}
             now={now}
             focusMode={focusMode}
-            menu={
-              <GameMenu
-                code={code}
-                practice={practice}
-                settingsLabel={settingsLabel}
-                feed={feed}
-                onLeave={onLeave}
-              />
-            }
+            menu={menu}
           />
 
           {/* Focus mode dims/blurs the table behind the scrim; these regions
@@ -885,15 +894,15 @@ function GameSurface({
               // can be swapped with a hand card.
               focusMode && "relative z-40",
             )}
-            aria-label="Your cards"
+            aria-label={t("yourCards")}
           >
             <div className="flex items-baseline gap-2">
               <h2 className="text-label font-medium text-tile md:text-body md:font-normal">
-                Your cards
+                {t("yourCards")}
               </h2>
               {ownCardsCaption ? (
                 <p className="min-w-0 truncate text-caption text-glaze">
-                  {ownCardsCaption}
+                  {format(ownCardsCaption)}
                 </p>
               ) : null}
             </div>
@@ -951,5 +960,5 @@ function GameSurface({
  */
 function discardedByName(view: GameView): string {
   const discarder = view.players.find((player) => player.id === view.turnPlayerId);
-  return discarder?.name ?? "A player";
+  return discarder?.name ?? UNKNOWN_NAME;
 }

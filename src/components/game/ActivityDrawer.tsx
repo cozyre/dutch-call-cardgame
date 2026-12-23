@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 import { cn } from "@/lib/format";
+import { useMessageFormatter } from "@/i18n/use-message";
 import type { ToastItem } from "./game-ui";
 
 /** Shared larger-text activity list used by the desktop drawer and the menu. */
@@ -14,6 +16,8 @@ export function ActivityList({
   limit?: number;
   className?: string;
 }) {
+  const t = useTranslations("Game.activity");
+  const format = useMessageFormatter();
   const rows = [...items].reverse().slice(0, limit);
   return (
     <ol className={cn("flex flex-col gap-2", className)}>
@@ -32,12 +36,12 @@ export function ActivityList({
                   : "text-glaze",
           )}
         >
-          {item.message}
+          {format(item.message)}
           {item.count > 1 ? ` ×${item.count}` : ""}
         </li>
       ))}
       {rows.length === 0 ? (
-        <li className="text-label text-glaze">Nothing yet</li>
+        <li className="text-label text-glaze">{t("nothing")}</li>
       ) : null}
     </ol>
   );
@@ -49,6 +53,7 @@ export function ActivityList({
  * default with an unread count; the table stays the focus.
  */
 export function ActivityDrawer({ items }: { items: ToastItem[] }) {
+  const t = useTranslations("Game.activity");
   const [open, setOpen] = useState(false);
   const [seen, setSeen] = useState(0);
   const unread = Math.max(0, items.length - seen);
@@ -57,14 +62,14 @@ export function ActivityDrawer({ items }: { items: ToastItem[] }) {
     <div className="fixed bottom-4 right-4 z-30 hidden lg:block">
       {open ? (
         <section
-          aria-label="Activity log"
+          aria-label={t("logAria")}
           className="mb-2 w-[360px] rounded-panel border border-glaze/20 bg-raised p-4 shadow-lg shadow-ink/60"
         >
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-h2 text-tile">Activity</h2>
+            <h2 className="text-h2 text-tile">{t("title")}</h2>
             <button
               type="button"
-              aria-label="Close activity log"
+              aria-label={t("close")}
               onClick={() => {
                 setSeen(items.length);
                 setOpen(false);
@@ -101,7 +106,7 @@ export function ActivityDrawer({ items }: { items: ToastItem[] }) {
           }}
           className="inline-flex h-12 items-center gap-2 rounded-pill border border-glaze/20 bg-raised px-4 text-label font-semibold text-tile shadow-lg shadow-ink/60 transition-colors motion-reduce:transition-none hover:bg-tile/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oranje"
         >
-          Activity
+          {t("title")}
           {!open && unread > 0 ? (
             <span className="inline-flex min-w-5 items-center justify-center rounded-pill bg-oranje px-1.5 text-caption font-bold text-ink">
               {unread}

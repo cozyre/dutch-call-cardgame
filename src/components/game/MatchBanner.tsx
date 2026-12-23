@@ -1,11 +1,14 @@
 "use client";
 
 import { cn } from "@/lib/format";
+import { useTranslations } from "next-intl";
+import { messageId } from "@/i18n/messages";
+import { useLiveText } from "@/i18n/use-live-text";
+import { useMessageFormatter } from "@/i18n/use-message";
 import {
   formatClock,
   matchBannerBody,
   matchProgress,
-  rankLabel,
 } from "./game-ui";
 import type { GameView, Rank } from "@/game/types";
 import { ChipButton } from "./ChipButton";
@@ -40,10 +43,19 @@ export function MatchBanner({
   pending = false,
   onFinishMatching,
 }: MatchBannerProps) {
+  const t = useTranslations("Game.match");
+  const format = useMessageFormatter();
   const deadline = view.matchWindow?.deadlineAt ?? null;
   const clock = deadline !== null ? formatClock(deadline - now) : null;
-  const progress = matchProgress(view);
-  const body = matchBannerBody(view, discardedBy, discardedRank);
+  const progressMessage = matchProgress(view);
+  const bodyMessage = matchBannerBody(view, discardedBy, discardedRank);
+  const progress = progressMessage ? format(progressMessage) : null;
+  const body = format(bodyMessage);
+  const liveProgress = useLiveText(
+    progressMessage ? messageId(progressMessage) : "match-progress:none",
+    progress ?? "",
+  );
+  const liveBody = useLiveText(messageId(bodyMessage), body);
 
   return (
     <section
@@ -56,19 +68,19 @@ export function MatchBanner({
     >
       <div className="flex items-center gap-2">
         <h2 className="shrink-0 text-label font-semibold text-tile md:text-h2">
-          Match {rankLabel(discardedRank)}
+          {format({ key: "Game.match.heading", values: { rank: discardedRank } })}
         </h2>
         <span
-          aria-label={`Match window ends in ${clock ?? "0:00"}`}
+          aria-label={format({
+            key: "Game.match.timerLabel",
+            values: { clock: clock ?? "0:00" },
+          })}
           className="inline-flex h-8 shrink-0 items-center rounded-pill border-2 border-oranje px-2.5 text-caption font-semibold text-tile"
         >
           {clock ?? "0:00"}
         </span>
         {progress ? (
-          <p
-            aria-live="polite"
-            className="min-w-0 flex-1 truncate text-caption text-glaze"
-          >
+          <p className="min-w-0 flex-1 truncate text-caption text-glaze">
             {progress}
           </p>
         ) : (
@@ -80,18 +92,23 @@ export function MatchBanner({
             onClick={onFinishMatching}
             disabled={pending}
             className="px-3"
-            aria-label="No match — finish matching"
+            aria-label={t("noMatchAria")}
           >
-            No match
+            {t("noMatch")}
           </ChipButton>
         ) : (
           <span className="inline-flex min-h-11 shrink-0 items-center px-2 text-caption font-semibold text-glaze">
-            Done
+            {t("done")}
           </span>
         )}
       </div>
+      <p className="sr-only" aria-live="polite">
+        {liveProgress}
+      </p>
+      <p className="sr-only" aria-live="polite">
+        {liveBody}
+      </p>
       <p
-        aria-live="polite"
         className={cn(
           "mt-1 text-caption leading-4 text-glaze md:text-label md:leading-5",
           feedback === "wrong" && "font-semibold text-danger",

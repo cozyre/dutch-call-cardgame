@@ -1,6 +1,8 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { Avatar } from "@/components/ui/Avatar";
+import { useMessageFormatter } from "@/i18n/use-message";
 import { Card } from "@/components/card/Card";
 import { cn } from "@/lib/format";
 import { peekBadgeFor, peekSlotsFor, seatStatus } from "./game-ui";
@@ -38,13 +40,15 @@ export function OpponentRail({
   queenPicks,
   onPickOpponent,
 }: OpponentRailProps) {
+  const t = useTranslations("Game.board");
+  const format = useMessageFormatter();
   const opponents = view.players.filter((player) => player.id !== view.youId);
   const wide = useIsWide();
 
   if (desktop) {
     return (
       <section
-        aria-label="Opponents"
+        aria-label={t("opponents")}
         className="flex w-full items-start justify-between gap-2 lg:gap-3 xl:gap-4"
       >
         {opponents.map((player) => {
@@ -90,7 +94,7 @@ export function OpponentRail({
   }
 
   return (
-    <section aria-label="Opponents" className="flex flex-col gap-1.5">
+    <section aria-label={t("opponents")} className="flex flex-col gap-1.5">
       <div
         className="grid gap-1.5"
         style={{
@@ -101,6 +105,7 @@ export function OpponentRail({
           const disconnected =
             !player.connected && player.disconnectedAt !== null;
           const peeking = peekBadgeFor(view, player.id);
+          const peekLabel = peeking ? format(peeking) : null;
           return (
             <div
               key={player.id}
@@ -120,10 +125,10 @@ export function OpponentRail({
               <p className="mt-1 w-full truncate text-caption font-medium text-tile">
                 {player.name}
               </p>
-              {peeking ? (
+              {peekLabel ? (
                 <p className="flex w-full items-center justify-center gap-1 text-[10px] leading-4 text-glaze">
                   <EyeIcon />
-                  <span className="truncate">{peeking}</span>
+                  <span className="truncate">{peekLabel}</span>
                 </p>
               ) : (
                 <p
@@ -132,7 +137,7 @@ export function OpponentRail({
                     player.id === view.turnPlayerId ? "text-oranje" : "text-glaze",
                   )}
                 >
-                  {seatStatus(view, player, now)}
+                  {format(seatStatus(view, player, now))}
                 </p>
               )}
             </div>
@@ -151,7 +156,7 @@ export function OpponentRail({
                 className="min-w-max rounded-panel bg-raised p-3"
               >
                 <p className="mb-2 text-caption text-glaze">
-                  {player.name} · pick a card
+                  {format({ key: "Game.board.pickCard", values: { name: player.name } })}
                 </p>
                 <OpponentPickGrid
                   playerId={player.id}
@@ -199,16 +204,18 @@ function SeatPill({
   player: GameView["players"][number];
   now: number;
 }) {
+  const format = useMessageFormatter();
   const peeking = peekBadgeFor(view, player.id);
+  const peekLabel = peeking ? format(peeking) : null;
   return (
     <div className="flex min-w-0 items-center gap-2">
       <Avatar name={player.name} size={36} offline={!player.connected} />
       <div className="min-w-0">
         <p className="truncate text-label font-medium text-tile">{player.name}</p>
-        {peeking ? (
+        {peekLabel ? (
           <p className="flex items-center gap-1 truncate text-caption text-glaze">
             <EyeIcon />
-            <span className="truncate">{peeking}</span>
+            <span className="truncate">{peekLabel}</span>
           </p>
         ) : (
           <p
@@ -217,7 +224,7 @@ function SeatPill({
               player.id === view.turnPlayerId ? "text-oranje" : "text-glaze",
             )}
           >
-            {seatStatus(view, player, now)}
+            {format(seatStatus(view, player, now))}
           </p>
         )}
       </div>
@@ -240,8 +247,11 @@ function OpponentFan({
   peekIndices: Set<number>;
   perRow: number;
 }) {
+  const format = useMessageFormatter();
   if (cardCount <= 0) {
-    return <p className="text-caption text-glaze">no cards left</p>;
+    return (
+      <p className="text-caption text-glaze">{format({ key: "Game.board.noCards" })}</p>
+    );
   }
   const rows: { start: number; count: number }[] = [];
   for (let start = 0; start < cardCount; start += perRow) {
@@ -252,7 +262,7 @@ function OpponentFan({
   return (
     <div
       role="img"
-      aria-label={`${cardCount} face-down ${cardCount === 1 ? "card" : "cards"}`}
+      aria-label={format({ key: "Game.board.faceDownCount", values: { count: cardCount } })}
       className="flex flex-col gap-1"
     >
       {rows.map((row) => (
@@ -306,15 +316,19 @@ function OpponentPickGrid({
   disabled: boolean;
   onPick: (index: number) => void;
 }) {
+  const t = useTranslations("Game.board");
+  const format = useMessageFormatter();
   if (cardCount <= 0) {
-    return <p className="text-caption text-glaze">no cards left</p>;
+    return (
+      <p className="text-caption text-glaze">{format({ key: "Game.board.noCards" })}</p>
+    );
   }
   const columns = Math.min(4, cardCount);
   return (
     <div
       className="grid max-h-[min(220px,30dvh)] gap-1 overflow-y-auto pr-1"
       style={{ gridTemplateColumns: `repeat(${columns}, 44px)` }}
-      aria-label={`${cardCount} face-down cards, pick one for the swap`}
+      aria-label={format({ key: "Game.board.pickForSwap", values: { count: cardCount } })}
     >
       {Array.from({ length: cardCount }, (_, index) => {
         const isPicked = pickedIndices.includes(index);
@@ -328,7 +342,10 @@ function OpponentPickGrid({
             onClick={() => onPick(index)}
             disabled={disabled}
             aria-pressed={isPicked}
-            aria-label={`${isPicked ? "Unpick" : "Pick"} face-down card ${index + 1} for the swap`}
+            aria-label={format({
+              key: "Game.board.pickCardAria",
+              values: { action: isPicked ? t("unpick") : t("pick"), index: index + 1 },
+            })}
             className={cn(
               "h-[62px] w-11 shrink-0 rounded-card outline-none transition-[box-shadow,filter] motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-oranje focus-visible:ring-offset-2 focus-visible:ring-offset-raised disabled:opacity-40",
               isPicked

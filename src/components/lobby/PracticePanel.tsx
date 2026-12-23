@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 import { cn } from "@/lib/format";
 
 interface PracticePanelProps {
@@ -20,27 +21,25 @@ export function PracticePanel({
   maxBots,
   onBotCount,
 }: PracticePanelProps) {
-  const range =
-    minBots === maxBots ? `${minBots}` : `${minBots}–${maxBots}`;
-
+  const t = useTranslations("Lobby.practice");
   return (
     <section className="rounded-panel bg-raised p-4 md:p-6">
-      <p className="text-h2 text-tile">Practice table</p>
+      <p className="text-h2 text-tile">{t("title")}</p>
       <p className="mt-1 text-label text-glaze">
-        You plus {botCount} bots — no invite code needed.
+        {t("note", { count: botCount })}
       </p>
       <div className="mt-4 flex items-center justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-label font-medium text-tile">Bots</p>
+          <p className="text-label font-medium text-tile">{t("bots")}</p>
           <p className="text-caption text-glaze">
             {maxBots > minBots
-              ? `${range} opponents, depending on the settings.`
-              : `${botCount} is the most these settings allow.`}
+              ? t("range", { min: minBots, max: maxBots })
+              : t("mostAllowed", { count: botCount })}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-3">
           <BotStepButton
-            label="Remove a bot"
+            label={t("remove")}
             disabled={botCount <= minBots}
             onClick={() => onBotCount(botCount - 1)}
           >
@@ -50,7 +49,7 @@ export function PracticePanel({
             {botCount}
           </span>
           <BotStepButton
-            label="Add a bot"
+            label={t("add")}
             disabled={botCount >= maxBots}
             onClick={() => onBotCount(botCount + 1)}
           >
