@@ -49,6 +49,17 @@ export const CARD_TILT_SPRING: Transition = {
 /** Max degrees the focused card tilts on desktop. */
 export const CARD_TILT_MAX = 7;
 
+/**
+ * Home hero fan: cards deal out of a stacked deck with an expo-out glide
+ * (no bounce), then face-up hero cards flip after landing.
+ */
+export const CARD_HERO_DEAL_TRANSITION: Transition = {
+  duration: 0.68,
+  ease: [0.16, 1, 0.3, 1],
+};
+/** Time a dealt card takes to settle before a delayed face-up flip starts. */
+export const CARD_HERO_FLIP_DELAY_S = 0.42;
+
 /** Discard / swap / opponent card flights (Phase 8, Step 2). */
 export const CARD_FLIGHT_DURATION_S = 0.46;
 export const CARD_FLIGHT_LIFETIME_MS = 640;

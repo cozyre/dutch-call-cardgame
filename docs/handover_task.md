@@ -14,13 +14,20 @@ Running document for every change after the v1 baseline. The architecture contra
 ## Verified baseline
 
 - **Stage:** v1.2 shipped (Phases 0–7 complete) + board overlay/card-flight follow-up + practice upgrade/table copy (2026-12-16) + bot pace/announcement/timer follow-up (2026-12-17) + Tailwind-authored motion ruleset (2026-12-17) + **Phase 8 Step 1 (Motion card animation, 2026-12-19, branch `dev`)** + **Phase 8 Step 2 (Motion card flights + 2026-12-20 polish, branch `dev`)**.
-- **Tests:** 314 vitest cases pass across 21 files.
-- **Checks:** `npm run lint` clean · `npx tsc --noEmit` clean · `npm run build` clean (`/dev/cards` emitted as a static route) · `npm run bench` (1000 games, 0 violations) clean · `npm run sim` (5/5, 0 leaks) clean · motion-contract tests updated for Motion flights.
+- **Tests:** 321 vitest cases pass across 22 files.
+- **Checks:** `npx tsc --noEmit` clean · `npm test` (321 pass) clean · `npm run lint` has 2 pre-existing errors in `src/app/global-error.tsx` and `src/components/game/GameBoard.tsx` plus 5 unrelated warnings; `eslint src/components/home/HomeScreen.tsx` clean · `npm run build` clean (`/dev/cards` emitted as a static route) · `npm run bench` (1000 games, 0 violations) clean · `npm run sim` (5/5, 0 leaks) clean · motion-contract tests updated for Motion flights.
 - **Uncommitted state:** working tree sits on `dev` (branched from `main` after `2dc82eb phase 5 complete`) and carries the Phase 6 polish + Phase 7 patch + the 2026-12-16 practice/copy changes + the 2026-12-17 motion ruleset change + the 2026-12-19 Phase 8 Step 1 and Step 2 work (including `package.json`/lock with `motion` 15.0.3); preserve all of it when committing.
 
 ---
 
 ## Change log
+
+### 2026-12-23 — Home hero: blended diagonal Delft field + animated card fan
+
+- **Home hero (`src/components/home/HomeScreen.tsx`):** replaced the hard `rounded-full bg-delft` desktop ellipse with an oversized diagonal Delft wash (`linear-gradient(135deg, var(--color-delft) 50%, var(--color-delft-light) 50%)`, `left-[430px] top-[-30px] h-[940px] w-[960px]`) feathered into the `ink` table by an elliptical radial mask (`60% 56% at 52% 48%`, opaque to 34%, transparent at 78%; `mask-image` + `-webkit-mask-image`). Wrapped Home in a `w-full overflow-x-clip` shell so the bleed never creates horizontal scroll at any breakpoint.
+- **Hero fan motion:** the desktop 5-card fan and mobile 3-card fan now render through the shared `<Card>` (same dimensions/positions/rotations). Cards deal out of one stacked-deck point with a staggered expo-out glide (`CARD_HERO_DEAL_TRANSITION = 0.68s cubic-bezier(0.16, 1, 0.3, 1)`), face-up cards (`A♥`, `K♠`) flip after the deal using the new optional `Card` `flipDelay` prop and `CARD_HERO_FLIP_DELAY_S = 0.42`; desktop cards also get a Motion `whileHover` lift/scale with `CARD_LIFT_SPRING`. Both fans sit under `<MotionConfig reducedMotion="user">`, so reduced motion skips the deal/lift/flip transforms.
+- **Files:** `src/components/home/HomeScreen.tsx`, `src/components/card/Card.tsx` (`flipDelay`), `src/components/card/card-motion.ts` (new hero tokens), `docs/handover_task.md`.
+- **Verified:** `npx tsc --noEmit` clean; `eslint` on changed files clean; `npm test` 321/321 pass across 22 files; `npm run build` clean; `npm run lint` still reports only the pre-existing unrelated errors in `src/app/global-error.tsx` and `src/components/game/GameBoard.tsx`. 1440/1280/390 px checks show no horizontal overflow and the fan clears the field at both desktop sizes (headless Firefox screenshots need 3D layers flattened to avoid a compositor capture artifact).
 
 ### 2026-12-20 — Game-over table announcement + announcement motion polish
 
