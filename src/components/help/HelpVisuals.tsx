@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import { CardBack } from "@/components/card/CardBack";
 import { CardFace } from "@/components/card/CardFace";
 import { cn } from "@/lib/format";
@@ -66,42 +67,45 @@ export function HelpMatchVisual() {
 }
 
 export function HelpAbilitiesVisual() {
+  const t = useTranslations("Help.visuals");
   return (
     <Well className="flex flex-col gap-2">
       <div className="flex items-center justify-center gap-3">
         <CardFace rank="J" suit="C" size="M" />
         <EyeIcon className="h-5 w-5 shrink-0 text-glaze" />
-        <span className="text-caption text-glaze">Peek one</span>
+        <span className="text-caption text-glaze">{t("peekOne")}</span>
       </div>
       <div className="flex items-center justify-center gap-3">
         <CardFace rank="Q" suit="D" size="M" />
         <SwapIcon className="h-5 w-5 shrink-0 text-glaze" />
-        <span className="text-caption text-glaze">Swap or skip</span>
+        <span className="text-caption text-glaze">{t("swapOrSkip")}</span>
       </div>
     </Well>
   );
 }
 
 export function HelpDutchVisual() {
+  const t = useTranslations("Help.visuals");
   return (
     <Well className="flex items-center justify-center gap-3">
       <CardFace rank="A" suit="S" size="M" />
       <span className="rounded-pill bg-tile/10 px-3 py-1 text-caption text-tile">
-        1 card
+        {t("oneCard")}
       </span>
     </Well>
   );
 }
 
 const SCORING = [
-  { rank: "K", suit: "H", label: "Red king", value: "13 points" },
-  { rank: "K", suit: "S", label: "Black king", value: "0 points" },
-  { rank: "J", suit: "C", label: "Jack", value: "10 points" },
-  { rank: "Q", suit: "D", label: "Queen", value: "10 points" },
-  { rank: "7", suit: "S", label: "Number card", value: "7 points" },
+  { rank: "K", suit: "H", label: "redKing", points: 13 },
+  { rank: "K", suit: "S", label: "blackKing", points: 0 },
+  { rank: "J", suit: "C", label: "jack", points: 10 },
+  { rank: "Q", suit: "D", label: "queen", points: 10 },
+  { rank: "7", suit: "S", label: "numberCard", points: 7 },
 ] as const;
 
 export function HelpScoringVisual() {
+  const t = useTranslations("Help.scoring");
   return (
     <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
       {SCORING.map((item) => (
@@ -112,8 +116,8 @@ export function HelpScoringVisual() {
           <span aria-hidden="true">
             <CardFace rank={item.rank} suit={item.suit} size="M" />
           </span>
-          <span className="mt-2 text-caption text-glaze">{item.label}</span>
-          <span className="text-label text-tile">{item.value}</span>
+          <span className="mt-2 text-caption text-glaze">{t(item.label)}</span>
+          <span className="text-label text-tile">{t("points", { points: item.points })}</span>
         </li>
       ))}
     </ul>

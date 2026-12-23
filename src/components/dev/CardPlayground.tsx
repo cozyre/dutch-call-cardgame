@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MotionConfig } from "motion/react";
+import { useTranslations } from "next-intl";
 import { Card } from "@/components/card/Card";
 import { CenterPiles } from "@/components/game/CenterPiles";
 import { ChipButton } from "@/components/game/ChipButton";
@@ -27,6 +28,9 @@ import {
 } from "@/components/game/use-now";
 import type { GameView, Rank, Suit } from "@/game/types";
 import { cn } from "@/lib/format";
+import { LOCAL_SELF_NAME, messageId, type UiMessage } from "@/i18n/messages";
+import { useLiveText } from "@/i18n/use-live-text";
+import { useMessageFormatter } from "@/i18n/use-message";
 
 /**
  * /dev/cards — the card-motion lab (Phase 8).
@@ -106,7 +110,7 @@ function mockView(input: {
     players: [
       {
         id: "you",
-        name: "You",
+        name: LOCAL_SELF_NAME,
         seat: 0,
         isHost: true,
         connected: true,
@@ -157,6 +161,9 @@ const OPPONENTS = [
 ];
 
 export function CardPlayground() {
+  const t = useTranslations("Dev.cards");
+  const tBoard = useTranslations("Game.board");
+  const format = useMessageFormatter();
   const [hand, setHand] = useState<MockCard[]>(STARTING_HAND);
   const [drawCount, setDrawCount] = useState(DRAW_COUNT);
   const [discardCount, setDiscardCount] = useState(DISCARD_COUNT);
@@ -167,7 +174,7 @@ export function CardPlayground() {
   const [deadlineAt, setDeadlineAt] = useState<number | null>(null);
   // Lock hand selection while the draw flight is still playing.
   const [entering, setEntering] = useState(false);
-  const [lastAction, setLastAction] = useState<string | null>(null);
+  const [lastAction, setLastAction] = useState<UiMessage | null>(null);
   const oppSeq = useRef(0);
 
   // The lab feeds card events to the same Motion flight layer as the real
@@ -200,6 +207,11 @@ export function CardPlayground() {
     drawCount,
     deadlineAt,
   });
+  const lastActionText = lastAction ? format(lastAction) : "";
+  const liveLastAction = useLiveText(
+    lastAction ? messageId(lastAction) : "none",
+    lastActionText,
+  );
 
   const ownSpec = desktop
     ? desktopOwnGridSpec(hand.length)
@@ -212,7 +224,7 @@ export function CardPlayground() {
       ? Math.min(DRAWN_MS / 1000, secondsLeft(deadlineAt, now))
       : null;
 
-  const closeFocus = (message: string | null) => {
+  const closeFocus = (message: UiMessage | null) => {
     setDrawn(null);
     setSelectedIndex(null);
     setDeadlineAt(null);
@@ -237,8 +249,11 @@ export function CardPlayground() {
       setEntering(false);
       setLastAction(
         timedOut
-          ? "Turn timer expired — server auto-discarded the focused card."
-          : `Discarded ${card.rank} of ${card.suit} (${card.value} points).`,
+          ? { key: "Dev.cards.lastTimeout" }
+          : {
+              key: "Dev.cards.lastDiscarded",
+              values: { rank: card.rank, suit: card.suit, value: card.value },
+            },
       );
     },
     [pushEvent],
@@ -287,9 +302,14 @@ export function CardPlayground() {
     );
     setDiscardTop(outgoing);
     setDiscardCount((count) => count + 1);
-    closeFocus(
-      `Swapped: drawn card went face down into card ${slot + 1}; ${outgoing.rank} of ${outgoing.suit} went to discard.`,
-    );
+    closeFocus({
+      key: "Dev.cards.lastSwapped",
+      values: {
+        slot: slot + 1,
+        rank: outgoing.rank,
+        suit: outgoing.suit,
+      },
+    });
   };
 
   const onOpponentDiscard = () => {
@@ -310,7 +330,7 @@ export function CardPlayground() {
     });
     setDiscardTop(card);
     setDiscardCount((count) => count + 1);
-    setLastAction("Opponent discard: Maya's drawn card flew to the discard pile.");
+    setLastAction({ key: "Dev.cards.lastOpponentDiscard" });
   };
 
   const onOpponentSwap = () => {
@@ -331,9 +351,7 @@ export function CardPlayground() {
     });
     setDiscardTop(card);
     setDiscardCount((count) => count + 1);
-    setLastAction(
-      "Opponent swap: Jo's slot card flew to discard and a face-down drawn card flew into the slot.",
-    );
+    setLastAction({ key: "Dev.cards.lastOpponentSwap" });
   };
 
   // Mock server timeout: when the 30 s window runs out the focused card is
@@ -385,7 +403,7 @@ export function CardPlayground() {
           className="flex shrink-0 flex-wrap items-center gap-2 border-b border-glaze/15 px-3 py-2 md:px-8"
         >
           <p className="mr-auto text-caption font-semibold text-glaze">
-            Card motion lab · Step 2
+            {t("toolbarLabel")}
           </p>
           <ChipButton
             variant="primary"
@@ -393,7 +411,7 @@ export function CardPlayground() {
             disabled={focused || drawCount <= 0 || landings.busy}
             data-testid="draw-focus"
           >
-            Draw &amp; focus
+            {t("drawFocus")}
           </ChipButton>
           <ChipButton
             variant="secondary"
@@ -401,7 +419,7 @@ export function CardPlayground() {
             disabled={focused || landings.busy}
             data-testid="opponent-discard"
           >
-            Opponent discard
+            {t("opponentDiscard")}
           </ChipButton>
           <ChipButton
             variant="secondary"
@@ -409,23 +427,23 @@ export function CardPlayground() {
             disabled={focused || landings.busy}
             data-testid="opponent-swap"
           >
-            Opponent swap
+            {t("opponentSwap")}
           </ChipButton>
           <ChipButton
             variant="secondary"
             onClick={resetTable}
             disabled={focused || landings.busy}
           >
-            Reset table
+            {t("reset")}
           </ChipButton>
           {lastAction ? (
-            <p
-              role="status"
-              className="w-full text-caption text-tile md:w-auto md:flex-1 md:text-right"
-            >
-              {lastAction}
+            <p className="w-full text-caption text-tile md:w-auto md:flex-1 md:text-right">
+              {lastActionText}
             </p>
           ) : null}
+          <span className="sr-only" role="status" aria-live="polite">
+            {liveLastAction}
+          </span>
         </div>
 
         <main className="mx-auto flex min-h-0 w-full max-w-[1200px] flex-1 flex-col px-3 pb-[max(0.375rem,env(safe-area-inset-bottom))] pt-1.5 md:px-8 md:pb-5 md:pt-3">
@@ -447,7 +465,10 @@ export function CardPlayground() {
               {focused && remaining !== null ? (
                 <div data-turn-timer className="flex min-w-0 flex-col items-center">
                   <span
-                    aria-label={`${remaining} seconds remaining`}
+                    aria-label={format({
+                      key: "Dev.cards.timerAria",
+                      values: { seconds: remaining },
+                    })}
                     className={cn(
                       "inline-flex h-9 min-w-12 items-center justify-center rounded-pill border-2 px-3 text-h2 leading-none font-bold tabular-nums md:h-11 md:min-w-14 md:text-h1",
                       urgent
@@ -458,12 +479,12 @@ export function CardPlayground() {
                     {remaining}
                   </span>
                   <h1 className="mt-0.5 max-w-[60vw] truncate text-caption text-oranje md:text-label">
-                    Choose a card
+                    {format({ key: "Dev.cards.chooseCard" })}
                   </h1>
                 </div>
               ) : (
                 <h1 className="truncate text-label font-semibold text-oranje md:text-h2">
-                  Tap the draw pile
+                  {format({ key: "Dev.cards.tapDraw" })}
                 </h1>
               )}
             </div>
@@ -495,7 +516,7 @@ export function CardPlayground() {
                   {player.name}
                 </p>
                 <p className="hidden w-full truncate text-caption text-glaze md:block">
-                  6 cards
+                  {format({ key: "Game.seat.cards", values: { count: 6 } })}
                 </p>
                 <div className="mt-2 hidden md:flex">
                   {Array.from({ length: 5 }, (_, index) => (
@@ -534,7 +555,7 @@ export function CardPlayground() {
 
           <section
             data-own-hand-section
-            aria-label="Your cards"
+            aria-label={tBoard("yourCards")}
             className={cn(
               "mt-2 shrink-0 md:mt-3",
               focused && "relative z-40",
@@ -542,14 +563,17 @@ export function CardPlayground() {
           >
             <div className="flex items-baseline gap-2">
               <h2 className="text-label font-medium text-tile md:text-body md:font-normal">
-                Your cards
+                {tBoard("yourCards")}
               </h2>
               <p className="min-w-0 truncate text-caption text-glaze">
                 {focused
                   ? selectedIndex !== null
-                    ? `Card ${selectedIndex + 1} selected — Swap, or discard the drawn card`
-                    : "Tap a card to swap with the drawn card"
-                  : "Tap the draw pile"}
+                    ? format({
+                        key: "Dev.cards.selectedHint",
+                        values: { index: selectedIndex + 1 },
+                      })
+                    : format({ key: "Dev.cards.swapHint" })
+                  : format({ key: "Dev.cards.tapDraw" })}
               </p>
             </div>
             <div data-own-hand className="mt-1.5 flex justify-center md:mt-2.5">
@@ -561,7 +585,7 @@ export function CardPlayground() {
                 slotStates={slotStates}
                 faceSlots={new Set()}
                 onSlotClick={onSlotClick}
-                actionVerb="Select"
+                actionVerb={tBoard("verbs.select")}
                 gap={desktop ? 12 : compact ? 6 : 8}
                 hiddenSlots={landings.ownSlots}
               />

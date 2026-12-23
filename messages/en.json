@@ -1,0 +1,474 @@
+{
+  "Meta": {
+    "title": "Dutch Call",
+    "description": "Real-time online adaptation of the Dutch Call card game."
+  },
+  "Common": {
+    "language": "Language",
+    "howToPlay": "How to play",
+    "you": "You",
+    "someone": "Someone",
+    "actions": {
+      "close": "Close",
+      "dismissNotification": "Dismiss notification: {message}"
+    }
+  },
+  "Cards": {
+    "faceDown": "Face-down card",
+    "faceLabel": "{rank} of {suit}",
+    "cardWithValue": "{card}, worth {value}",
+    "ranks": {
+      "A": "Ace",
+      "2": "2",
+      "3": "3",
+      "4": "4",
+      "5": "5",
+      "6": "6",
+      "7": "7",
+      "8": "8",
+      "9": "9",
+      "10": "10",
+      "J": "Jack",
+      "Q": "Queen",
+      "K": "King"
+    },
+    "suits": {
+      "S": "spades",
+      "H": "hearts",
+      "D": "diamonds",
+      "C": "clubs"
+    }
+  },
+  "Home": {
+    "tagline": "Swap, match and memorize. Get down to one card, then call it.",
+    "nameLabel": "Your name",
+    "namePlaceholder": "Enter your name",
+    "create": "Create game",
+    "creating": "Creating…",
+    "orJoin": "or join a friend’s game",
+    "roomCodeLabel": "Room code",
+    "join": "Join game",
+    "joinShort": "Join",
+    "joining": "Joining…",
+    "playWithBots": "Play with bots",
+    "practiceNote": "Practice a full game against 2–5 bots.",
+    "errors": {
+      "enterName": "Enter your name.",
+      "roomCode": "Enter a 6-character room code.",
+      "create": "Could not create the room.",
+      "join": "Could not join the room."
+    }
+  },
+  "Help": {
+    "title": "How to play",
+    "subtitle": "The rules, at a glance.",
+    "close": "Close how to play",
+    "intro": "For 3–6 players. Empty your grid, or call Dutch and finish with the <lowest>lowest total</lowest>.",
+    "setup": {
+      "title": "Set up",
+      "body": "Everyone gets 4–12 face-down cards depending on the host’s difficulty. Before play, peek privately at one of them."
+    },
+    "turn": {
+      "title": "Your turn",
+      "body": "Draw the top centre card. Swap it into your grid — the card it replaces goes to the discard pile — or discard the drawn card. You have 30 seconds."
+    },
+    "match": {
+      "title": "Match window",
+      "body": "Whenever a card is discarded, everyone gets 20 seconds to burn cards of the same rank from their own grid. You may keep trying: a correct burn removes the card, and a wrong guess briefly shows you that card before a face-down penalty card is added from the centre pile. Choose <noMatch>No match</noMatch> when you are done — it is final, and the window closes early once everyone has finished matching."
+    },
+    "abilities": {
+      "title": "Jacks and Queens",
+      "body": "Discard a Jack and every player may peek at one of their own cards. Discard a Queen and you may blind-swap any two cards, or skip."
+    },
+    "dutch": {
+      "title": "Dutch Call",
+      "body": "With exactly one card left, on your turn, call Dutch. The game ends when the turn returns to you. Emptying your grid wins instantly."
+    },
+    "scoring": {
+      "title": "Scoring",
+      "body": "When the round ends, total the cards still in your grid. The lowest total wins.",
+      "legend": "Red King 13 · Black King 0 · Jack or Queen 10 · number cards face value.",
+      "redKing": "Red king",
+      "blackKing": "Black king",
+      "jack": "Jack",
+      "queen": "Queen",
+      "numberCard": "Number card",
+      "points": "{points} points"
+    },
+    "visuals": {
+      "peekOne": "Peek one",
+      "swapOrSkip": "Swap or skip",
+      "oneCard": "1 card"
+    }
+  },
+  "Lobby": {
+    "header": {
+      "title": "Lobby",
+      "subtitle": "Share the code or link. You need 3–6 players to start.",
+      "leave": "Leave room"
+    },
+    "join": {
+      "title": "Join this room",
+      "body": "Enter your name to take a seat.",
+      "button": "Join game",
+      "joining": "Joining…",
+      "enterName": "Enter your name.",
+      "fallback": "Could not join the room.",
+      "nameLabel": "Your name",
+      "namePlaceholder": "Enter your name"
+    },
+    "roomCode": {
+      "label": "Room code",
+      "copyInvite": "Copy invite link",
+      "copyCode": "Copy code",
+      "copied": "Copied"
+    },
+    "players": {
+      "title": "Players {count}/{max}",
+      "host": "Host",
+      "you": "You",
+      "reconnecting": "Reconnecting…",
+      "waiting": "Waiting for a player…"
+    },
+    "practice": {
+      "title": "Practice table",
+      "note": "You plus {count, plural, one {# bot} other {# bots}} — no invite code needed.",
+      "bots": "Bots",
+      "range": "{min}–{max} opponents, depending on the settings.",
+      "mostAllowed": "{count} is the most these settings allow.",
+      "remove": "Remove a bot",
+      "add": "Add a bot"
+    },
+    "settings": {
+      "title": "Game settings",
+      "hostNote": "Only you can change these.",
+      "guestNote": "Only the host can change these.",
+      "everyoneSees": "Everyone sees them.",
+      "choices": {
+        "easy": {
+          "label": "Easy",
+          "description": "{cards} cards each · {decks, plural, one {# deck} other {# decks}}"
+        },
+        "normal": {
+          "label": "Normal",
+          "description": "{cards} cards each · {decks, plural, one {# deck} other {# decks}}"
+        },
+        "tricky": {
+          "label": "Tricky",
+          "description": "{cards} cards each · {decks, plural, one {# deck} other {# decks}}"
+        },
+        "hard": {
+          "label": "Hard",
+          "description": "{cards} cards each · {decks, plural, one {# deck} other {# decks}}"
+        },
+        "memorizer": {
+          "label": "Memorizer",
+          "description": "{cards} cards each · {decks, plural, one {# deck} other {# decks}}"
+        },
+        "custom": {
+          "label": "Custom",
+          "description": "You choose cards and decks"
+        }
+      },
+      "cardsEach": "Cards each",
+      "decks": "Decks",
+      "decrease": "Decrease {label}",
+      "increase": "Increase {label}",
+      "errors": {
+        "cardsRange": "Cards per player must be between {min} and {max} (the grid is capped at 4 rows × 5 columns).",
+        "deckRange": "Deck count must be between {min} and {max}.",
+        "pileTooSmall": "Not enough center-pile cards: {remaining} would remain, but each of the {playerCount} players needs at least one.",
+        "playerCount": "A game needs {min} to {max} players, got {count}."
+      }
+    },
+    "footer": {
+      "start": "Start game",
+      "readyHost": "{count} players joined · ready when you are.",
+      "readyGuest": "{count} players joined · waiting for the host to start.",
+      "waiting": "Waiting for {missing, plural, one {# more player} other {# more players}}…"
+    }
+  },
+  "Game": {
+    "header": {
+      "timer": "{seconds, plural, one {# second remaining} other {# seconds remaining}}"
+    },
+    "headline": {
+      "gameOver": "Game over",
+      "peekMine": "Peek at one of your cards",
+      "peeking": "Peeking at their cards",
+      "yourTurn": "Your turn",
+      "choosing": "{name} is choosing",
+      "turn": "{name}’s turn",
+      "dealing": "Dealing…",
+      "matchWindow": "Match window",
+      "peekWindow": "Peek window",
+      "swapOwn": "Swap two cards",
+      "maySwap": "{name} may swap two cards",
+      "queenSwap": "Queen swap"
+    },
+    "seat": {
+      "reconnecting": "Reconnecting {time}",
+      "theirTurnClock": "Their turn · {time}",
+      "theirTurn": "Their turn",
+      "cards": "{count, plural, one {# card} other {# cards}}"
+    },
+    "peek": {
+      "badge": "peeking card {index}"
+    },
+    "event": {
+      "playerJoined": "{name} joined the table",
+      "playerLeft": "{name} left the table",
+      "gameStarted": "The game has started",
+      "drew": "{name} drew a card",
+      "discardedJack": "{name} discarded a Jack — everyone can peek when the window closes",
+      "discarded": "{name} discarded a {rank}",
+      "matchedJack": "{name} matched the Jack — everyone can peek when the window closes",
+      "matched": "{name} matched a {rank} and discarded it",
+      "wrongBurn": "{name} burned the wrong card",
+      "wrongBurnNoPenalty": "{name} burned the wrong card — no penalty card",
+      "queenGained": "{name} gained a queen swap",
+      "outForWindow": "{name} is out for this match window",
+      "finishedMatching": "{name} finished matching",
+      "swapped": "{name} swapped two cards",
+      "calledDutch": "{name} called Dutch",
+      "gameOver": "Game over"
+    },
+    "match": {
+      "heading": "Match {rank}",
+      "timerLabel": "Match window ends in {clock}",
+      "noMatch": "No match",
+      "noMatchAria": "No match — finish matching",
+      "done": "Done",
+      "progress": "{done}/{total} done",
+      "progressWaiting": "{done}/{total} done · waiting for {names}",
+      "body": {
+        "done": "No match for you.",
+        "wrong": "Wrong guess — tap another card to try again, or choose No match.",
+        "correct": "You matched a {rank}. Tap another matching card to burn it, or choose No match.",
+        "mine": "You discarded a {rank}. Tap a matching card to burn it, or choose No match.",
+        "other": "{name} discarded a {rank}. Burn a matching card, or choose No match."
+      },
+      "wrongHint": "Wrong guess — tap another card to try again"
+    },
+    "hint": {
+      "tapToPeek": "Tap a card to peek at it",
+      "selected": "Card selected — swap with it or discard the drawn card",
+      "tapToSwap": "Tap a card to swap with the drawn card",
+      "noMatchWaiting": "No match — waiting for the others",
+      "wrong": "Wrong guess — tap another card to try again",
+      "matched": "Matched! Tap another matching card or choose No match",
+      "tapRank": "Tap a card you think matches the {rank}",
+      "pickTwo": "Pick any two cards"
+    },
+    "queen": {
+      "pickPrompt": "Pick any two cards — your grid or anyone else’s — to swap them.",
+      "pickSecond": "Pick the second card.",
+      "pickedBoth": "Both cards picked. Swap them, or skip.",
+      "waiting": "Waiting for {name} to swap two cards…"
+    },
+    "status": {
+      "setupPeekMine": "Tap one of your cards to peek at it.",
+      "setupPeekOthers": "Everyone is peeking at one card.",
+      "turnDutch": "Tap the draw pile, or call Dutch to end the round.",
+      "turnDraw": "Tap the draw pile.",
+      "waiting": "Waiting for {name}…",
+      "waitingPlayer": "Waiting for a player…",
+      "choosing": "{name} is choosing…",
+      "drawnNoSelection": "You drew the {rank} of {suit}. Tap a card to swap, or discard it.",
+      "drawnSelected": "Card selected. Swap with it, tap it again to clear, or discard the drawn card.",
+      "peekMine": "Peek at {count, plural, one {one of your cards} other {# of your cards}}.",
+      "peekWaiting": "Peek window — waiting for the others."
+    },
+    "board": {
+      "turnStatus": "Turn status",
+      "dutchCall": "Dutch Call",
+      "swapCards": "Swap cards",
+      "swapCardsAria": "Swap the two selected cards",
+      "skip": "Skip",
+      "yourCards": "Your cards",
+      "checking": "Checking…",
+      "verbs": {
+        "peek": "Peek at",
+        "burn": "Burn",
+        "pick": "Pick",
+        "select": "Select"
+      },
+      "cardAction": "{verb} card {index}",
+      "selectCard": "Select card",
+      "opponents": "Opponents",
+      "pickCard": "{name} · pick a card",
+      "faceDownCount": "{count, plural, one {# face-down card} other {# face-down cards}}",
+      "pickForSwap": "{count, plural, one {# face-down card} other {# face-down cards}}, pick one for the swap",
+      "pickCardAria": "{action} face-down card {index} for the swap",
+      "pick": "Pick",
+      "unpick": "Unpick",
+      "noCards": "no cards left"
+    },
+    "center": {
+      "region": "Center piles",
+      "draw": "Draw · {count}",
+      "discardPile": "Discard pile",
+      "discard": "Discard",
+      "drawCard": "Draw a card",
+      "discardTop": "Discard top: {rank} of {suit}",
+      "empty": "The discard pile is empty"
+    },
+    "drawn": {
+      "summary": "{rank} of {suit}, {value, plural, one {# point} other {# points}}",
+      "region": "Drawn card",
+      "instruction": "Tap a hand card to select it, then Swap — or discard it.",
+      "swapWithCard": "Swap with this card",
+      "swap": "Swap",
+      "discard": "Discard",
+      "swapAriaSelected": "Swap drawn card with card {index}",
+      "swapAriaEmpty": "Select a hand card to swap"
+    },
+    "dutchDialog": {
+      "title": "Call Dutch?",
+      "body": "Every other player takes one more turn. When play returns to {name}, all grids are revealed and the lowest total wins.",
+      "bodySelf": "Every other player takes one more turn. When play returns to you, all grids are revealed and the lowest total wins.",
+      "confirm": "Call Dutch",
+      "cancel": "Not yet"
+    },
+    "announce": {
+      "gameOverTitle": "Game over!",
+      "gameOverCheck": "Check the final standings.",
+      "gameOverInstant": "{name} emptied their grid — instant win.",
+      "gameOverLowest": "{name} wins — lowest total {points, plural, one {# point} other {# points}}.",
+      "gameOverTie": "{names} tie for the win — {points, plural, one {# point} other {# points}}.",
+      "gameOnTitle": "Game on!",
+      "peekTitle": "Everyone can peek!",
+      "peekDetail": "Peek at {count, plural, one {# card — tap one of yours.} other {# cards — tap each one.}}",
+      "turnTitle": "{name}’s turn",
+      "nextTurn": "Next turn",
+      "turnMineDutch": "Tap the draw pile — or call Dutch.",
+      "turnMineDraw": "Tap the draw pile to draw.",
+      "turnWait": "Wait for {name} to draw.",
+      "turnWaitDraw": "Waiting for the next draw.",
+      "swapYouTitle": "You call swap!",
+      "swapYouDetail": "Pick any two cards on the table.",
+      "swapTitle": "{name} calls swap!",
+      "swapDefaultTitle": "Swap two cards!",
+      "swapDetail": "{name} can swap any two cards.",
+      "swapDefaultDetail": "Pick any two cards on the table.",
+      "dutchTitle": "Dutch Call!",
+      "dutchYouDetail": "You called Dutch — one card left.",
+      "dutchOtherDetail": "{name} called Dutch — one card left."
+    },
+    "menu": {
+      "open": "Open game menu",
+      "title": "Menu",
+      "close": "Close menu",
+      "roomInfo": "Room info",
+      "room": "Room",
+      "practiceTable": "Practice table",
+      "playWithBots": "Play with bots",
+      "copyInvite": "Copy invite",
+      "inviteCopied": "Invite copied",
+      "copyLink": "Copy this invite link: {url}",
+      "activity": "Activity",
+      "leaveConfirm": "Leave the table? Your seat is forfeited; rejoin with the room code to sit down again.",
+      "confirmLeave": "Confirm leave",
+      "stay": "Stay",
+      "leave": "Leave room"
+    },
+    "activity": {
+      "title": "Activity",
+      "logAria": "Activity log",
+      "close": "Close activity log",
+      "nothing": "Nothing yet"
+    },
+    "connection": {
+      "lost": "You lost connection",
+      "reconnecting": "Reconnecting…",
+      "seatWaits": "Your seat waits {time} before it is forfeited.",
+      "trying": "Trying to reach the game server…"
+    },
+    "results": {
+      "calledDutch": "{name} called Dutch",
+      "roundOver": "Round over",
+      "wins": "{name} wins",
+      "tie": "{names} tie for the win",
+      "instant": "{name} emptied their grid — instant win",
+      "lowest": "Lowest total: {points, plural, one {# point} other {# points}}",
+      "playAgain": "Play again",
+      "starting": "Starting…",
+      "waitingHost": "Waiting for {name} to start the next game…",
+      "leave": "Leave room",
+      "standings": "Final standings",
+      "pointsLowest": "Points · lowest wins",
+      "youName": "{name} (you)",
+      "cardLabel": "{rank} of {suit}, worth {value}",
+      "emptied": "Emptied the grid",
+      "waitingHostUnknown": "Waiting for the host to start the next game…"
+    }
+  },
+  "Errors": {
+    "generic": "Something went wrong. Try again.",
+    "connectionFailed": "Could not reach the game server. Check your connection and try again.",
+    "timeout": "The game server did not respond. Try again.",
+    "busy": "Another request is already in flight.",
+    "roomNotFound": "That room does not exist.",
+    "roomStarted": "That game has already started.",
+    "roomNotStarted": "The game has not started yet.",
+    "roomFull": "That room is full.",
+    "nameTaken": "That name is already taken in this room.",
+    "invalidSeatToken": "Your seat could not be restored. Join again with the room code.",
+    "playerNotFound": "You’re not seated in this room.",
+    "notAllowed": "Only the host can do that.",
+    "wrongPhase": "That action isn’t available right now.",
+    "notEnoughPlayers": "This table needs 3–6 players to start.",
+    "invalidSettings": "These settings can’t be used with the current players.",
+    "notYourTurn": "It isn’t your turn.",
+    "invalidTarget": "Those cards can’t be picked.",
+    "outOfRange": "That value is out of range.",
+    "alreadyUsed": "That’s already been used.",
+    "staleView": "The table changed — your move wasn’t applied. Try again.",
+    "gameOver": "The round is already over.",
+    "emptyPile": "The center pile is empty.",
+    "invalidAction": "That move isn’t allowed.",
+    "invalidMessage": "The game server couldn’t understand that request.",
+    "noRoom": "You aren’t in a room."
+  },
+  "Pages": {
+    "notFound": {
+      "eyebrow": "404",
+      "title": "This table isn’t here",
+      "body": "The link may be mistyped, or the room may have closed.",
+      "home": "Back to home"
+    },
+    "error": {
+      "eyebrow": "Something went wrong",
+      "title": "The table hit a snag",
+      "body": "Try again. If a game was in progress, your seat is kept for a short while.",
+      "retry": "Try again",
+      "home": "Back to home"
+    },
+    "globalError": {
+      "title": "Something went wrong",
+      "body": "Reload the page to try again.",
+      "reload": "Reload"
+    }
+  },
+  "Dev": {
+    "cards": {
+      "toolbarLabel": "Card motion lab · Step 2",
+      "drawFocus": "Draw & focus",
+      "opponentDiscard": "Opponent discard",
+      "opponentSwap": "Opponent swap",
+      "reset": "Reset table",
+      "timerAria": "{seconds, plural, one {# second remaining} other {# seconds remaining}}",
+      "chooseCard": "Choose a card",
+      "tapDraw": "Tap the draw pile",
+      "selectedHint": "Card {index} selected — Swap, or discard the drawn card",
+      "swapHint": "Tap a card to swap with the drawn card",
+      "lastTimeout": "Turn timer expired — server auto-discarded the focused card.",
+      "lastDiscarded": "Discarded {rank} of {suit} ({value, plural, one {# point} other {# points}}).",
+      "lastSwapped": "Swapped: drawn card went face down into card {slot}; {rank} of {suit} went to discard.",
+      "lastOpponentDiscard": "Opponent discard: Maya’s drawn card flew to the discard pile.",
+      "lastOpponentSwap": "Opponent swap: Jo’s slot card flew to discard and a face-down drawn card flew into the slot.",
+      "metaTitle": "Card motion lab · Dutch Call",
+      "metaDescription": "Development-only playground for the table’s card animations."
+    }
+  }
+}

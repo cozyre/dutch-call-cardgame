@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { CardSlot } from "./CardSlot";
 import { CARD_SIZES, type CardSize } from "@/components/card/CardBack";
 import type { GridCardView } from "@/game/types";
@@ -60,6 +61,7 @@ export function PlayerGrid({
   hiddenSlots,
   className,
 }: PlayerGridProps) {
+  const t = useTranslations("Game.board");
   const { width, height } = CARD_SIZES[size];
   return (
     <div
@@ -94,7 +96,7 @@ export function PlayerGrid({
               onClick={onSlotClick ? () => onSlotClick(entry.index) : undefined}
               actionLabel={
                 state === "selectable" && actionVerb
-                  ? `${actionVerb} card ${entry.index + 1}`
+                  ? t("cardAction", { verb: actionVerb, index: entry.index + 1 })
                   : undefined
               }
               wrong={entry.index === wrongIndex}

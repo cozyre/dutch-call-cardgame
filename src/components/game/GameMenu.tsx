@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/Button";
+import { LanguageSwitcher } from "@/components/i18n/LanguageSwitcher";
+import { useLiveText } from "@/i18n/use-live-text";
 import type { ToastItem } from "./game-ui";
 import { ActivityList } from "./ActivityDrawer";
 import { ChipButton } from "./ChipButton";
@@ -17,10 +20,10 @@ interface GameMenuProps {
 /**
  * The single secondary-information surface for the table header. It holds
  * the room code + invite copy (or the practice label), the settings line,
- * the activity log, and Leave room behind an inline confirm. (How to play
- * lives in the header, next to the menu on desktop and at the right edge on
- * mobile.) A native <dialog> provides focus trapping, Escape and backdrop
- * semantics.
+ * the language row, the activity log, and Leave room behind an inline
+ * confirm. (How to play lives in the header, next to the menu on desktop and
+ * at the right edge on mobile.) A native <dialog> provides focus trapping,
+ * Escape and backdrop semantics.
  */
 export function GameMenu({
   code,
@@ -29,6 +32,8 @@ export function GameMenu({
   feed,
   onLeave,
 }: GameMenuProps) {
+  const t = useTranslations("Game.menu");
+  const activityT = useTranslations("Game.activity");
   const [open, setOpen] = useState(false);
   const [confirmingLeave, setConfirmingLeave] = useState(false);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
@@ -37,6 +42,12 @@ export function GameMenu({
   const closeRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copiedText = t("inviteCopied");
+  const failedText = failedUrl ? t("copyLink", { url: failedUrl }) : "";
+  const liveCopy = useLiveText(
+    copyState === "idle" ? "idle" : `${copyState}|${failedUrl}`,
+    copyState === "copied" ? copiedText : copyState === "failed" ? failedText : "",
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -82,7 +93,7 @@ export function GameMenu({
       <button
         ref={triggerRef}
         type="button"
-        aria-label="Open game menu"
+        aria-label={t("open")}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={openMenu}
@@ -114,12 +125,12 @@ export function GameMenu({
           <div className="flex max-h-[min(84dvh,680px)] flex-col overflow-hidden rounded-panel bg-raised">
             <header className="flex shrink-0 items-center justify-between gap-3 border-b border-glaze/20 px-5 py-3">
               <h2 id="game-menu-title" className="text-h2 text-tile">
-                Menu
+                {t("title")}
               </h2>
               <button
                 ref={closeRef}
                 type="button"
-                aria-label="Close menu"
+                aria-label={t("close")}
                 onClick={closeMenu}
                 className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-pill text-glaze transition-colors motion-reduce:transition-none hover:bg-tile/5 hover:text-tile focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oranje"
               >
@@ -138,40 +149,45 @@ export function GameMenu({
             </header>
 
             <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-              <section aria-label="Room info">
+              <section aria-label={t("roomInfo")}>
                 <p className="text-caption text-glaze">
-                  {practice ? "Practice table" : "Room"}
+                  {practice ? t("practiceTable") : t("room")}
                 </p>
                 {practice ? (
-                  <p className="mt-1 text-h2 text-tile">Play with bots</p>
+                  <p className="mt-1 text-h2 text-tile">{t("playWithBots")}</p>
                 ) : (
                   <div className="mt-1 flex items-center gap-3">
                     <p className="text-h2 font-semibold tracking-[2px] text-tile">
                       {code}
                     </p>
-                    <ChipButton
-                      variant="secondary"
-                      onClick={copyInvite}
-                      aria-live="polite"
-                    >
-                      {copyState === "copied" ? "Invite copied" : "Copy invite"}
+                    <ChipButton variant="secondary" onClick={copyInvite}>
+                      {copyState === "copied" ? copiedText : t("copyInvite")}
                     </ChipButton>
                   </div>
                 )}
+                <span className="sr-only" aria-live="polite">
+                  {liveCopy}
+                </span>
                 {settingsLabel ? (
                   <p className="mt-1 text-label text-glaze">{settingsLabel}</p>
                 ) : null}
                 {copyState === "failed" && failedUrl ? (
                   <p className="mt-2 break-all rounded-input bg-ink/40 px-3 py-2 text-caption text-glaze">
-                    Copy this invite link: {failedUrl}
+                    {failedText}
                   </p>
                 ) : null}
               </section>
 
               <div className="my-4 h-px bg-glaze/20" />
 
-              <section aria-label="Activity log">
-                <h3 className="text-label font-semibold text-tile">Activity</h3>
+              <LanguageSwitcher variant="row" />
+
+              <div className="my-4 h-px bg-glaze/20" />
+
+              <section aria-label={activityT("logAria")}>
+                <h3 className="text-label font-semibold text-tile">
+                  {activityT("title")}
+                </h3>
                 <ActivityList
                   items={feed}
                   limit={20}
@@ -183,24 +199,21 @@ export function GameMenu({
 
               {confirmingLeave ? (
                 <div className="rounded-panel border border-oranje/40 p-3">
-                  <p className="text-label text-tile">
-                    Leave the table? Your seat is forfeited; rejoin with the
-                    room code to sit down again.
-                  </p>
+                  <p className="text-label text-tile">{t("leaveConfirm")}</p>
                   <div className="mt-3 flex gap-2">
                     <Button
                       variant="accent"
                       onClick={onLeave}
                       className="min-w-0 flex-1 px-4"
                     >
-                      Confirm leave
+                      {t("confirmLeave")}
                     </Button>
                     <Button
                       variant="secondary"
                       onClick={() => setConfirmingLeave(false)}
                       className="min-w-0 flex-1 px-4"
                     >
-                      Stay
+                      {t("stay")}
                     </Button>
                   </div>
                 </div>
@@ -210,7 +223,7 @@ export function GameMenu({
                   fullWidth
                   onClick={() => setConfirmingLeave(true)}
                 >
-                  Leave room
+                  {t("leave")}
                 </Button>
               )}
             </div>

@@ -1,3 +1,6 @@
+"use client";
+
+import { useTranslations } from "next-intl";
 import { cn } from "@/lib/format";
 
 export type CardSize = "S" | "M" | "L";
@@ -20,6 +23,7 @@ interface CardBackProps {
  * motif and four corner dots. In-repo SVG — no external assets.
  */
 export function CardBack({ size = "M", fluid = false, className }: CardBackProps) {
+  const t = useTranslations("Cards");
   const { width, height } = CARD_SIZES[size];
   return (
     <svg
@@ -28,7 +32,7 @@ export function CardBack({ size = "M", fluid = false, className }: CardBackProps
       viewBox="0 0 92 130"
       className={cn("block", fluid && "h-full w-full", className)}
       role="img"
-      aria-label="Face-down card"
+      aria-label={t("faceDown")}
     >
       <rect width="92" height="130" rx="10" fill="var(--color-delft)" />
       <rect

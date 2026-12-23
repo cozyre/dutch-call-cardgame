@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { CardPlayground } from "@/components/dev/CardPlayground";
 
-export const metadata: Metadata = {
-  title: "Card motion lab · Dutch Call",
-  description: "Development-only playground for the table's card animations.",
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("Dev.cards");
+  return {
+    title: t("metaTitle"),
+    description: t("metaDescription"),
+    robots: { index: false, follow: false },
+  };
+}
 
 /**
  * /dev/cards (Phase 8). A mock table with one button per card animation so

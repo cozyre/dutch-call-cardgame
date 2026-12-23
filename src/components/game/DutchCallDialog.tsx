@@ -2,6 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/Button";
+import { UNKNOWN_NAME } from "@/i18n/messages";
+import { useMessageFormatter } from "@/i18n/use-message";
 import type { GameView } from "@/game/types";
 
 interface DutchCallDialogProps {
@@ -16,6 +18,7 @@ interface DutchCallDialogProps {
  * browser, like the shared How-to-play dialog.
  */
 export function DutchCallDialog({ view, onClose, onConfirm }: DutchCallDialogProps) {
+  const format = useMessageFormatter();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
 
@@ -26,7 +29,14 @@ export function DutchCallDialog({ view, onClose, onConfirm }: DutchCallDialogPro
     confirmRef.current?.focus();
   }, []);
 
-  const caller = view.players.find((player) => player.id === view.youId);
+  const caller = view.players.find((player) => player.id === view.dutchCallerId);
+  const body =
+    caller?.id === view.youId
+      ? format({ key: "Game.dutchDialog.bodySelf" })
+      : format({
+          key: "Game.dutchDialog.body",
+          values: { name: caller?.name ?? UNKNOWN_NAME },
+        });
 
   return (
     <dialog
@@ -41,23 +51,21 @@ export function DutchCallDialog({ view, onClose, onConfirm }: DutchCallDialogPro
     >
       <div className="rounded-panel bg-raised p-6">
         <h2 id="dutch-call-title" className="text-h2 text-tile">
-          Call Dutch?
+          {format({ key: "Game.dutchDialog.title" })}
         </h2>
         <p id="dutch-call-body" className="mt-2 text-body text-glaze">
-          Every other player takes one more turn. When play returns to
-          {caller ? ` ${caller.name}` : " you"}, all grids are revealed and the
-          lowest total wins.
+          {body}
         </p>
         <div className="mt-5 flex flex-col gap-3">
           <Button variant="primary" fullWidth onClick={onConfirm}>
-            Call Dutch
+            {format({ key: "Game.dutchDialog.confirm" })}
           </Button>
           <Button
             variant="secondary"
             fullWidth
             onClick={() => dialogRef.current?.close()}
           >
-            Not yet
+            {format({ key: "Game.dutchDialog.cancel" })}
           </Button>
         </div>
       </div>

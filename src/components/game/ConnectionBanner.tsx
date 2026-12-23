@@ -1,5 +1,8 @@
 "use client";
 
+import { messageId } from "@/i18n/messages";
+import { useLiveText } from "@/i18n/use-live-text";
+import { useMessageFormatter } from "@/i18n/use-message";
 import { formatClock, RECONNECT_GRACE_MS } from "./game-ui";
 
 interface ConnectionBannerProps {
@@ -20,28 +23,38 @@ export function ConnectionBanner({
   disconnectedAt,
   now,
 }: ConnectionBannerProps) {
-  if (status === "connected" && disconnectedAt === null) return null;
+  const format = useMessageFormatter();
 
   const graceLeft =
     disconnectedAt !== null
       ? Math.max(0, RECONNECT_GRACE_MS - Math.max(0, now - disconnectedAt))
       : null;
   const clock = graceLeft !== null ? formatClock(graceLeft) : null;
+  const titleMessage =
+    status === "connected"
+      ? ({ key: "Game.connection.lost" } as const)
+      : ({ key: "Game.connection.reconnecting" } as const);
+  const detailMessage = clock
+    ? ({
+        key: "Game.connection.seatWaits",
+        values: { time: clock },
+      } as const)
+    : ({ key: "Game.connection.trying" } as const);
+  const title = format(titleMessage);
+  const detail = format(detailMessage);
+  const liveText = useLiveText(
+    `${messageId(titleMessage)}|${messageId(detailMessage)}`,
+    `${title} ${detail}`,
+  );
+  if (status === "connected" && disconnectedAt === null) return null;
 
   return (
-    <div
-      role="status"
-      aria-live="assertive"
-      className="rounded-panel border border-danger bg-raised px-4 py-2.5 text-left shadow-lg shadow-ink/60"
-    >
-      <p className="text-label font-semibold text-danger">
-        {status === "connected" ? "You lost connection" : "Reconnecting…"}
+    <div className="rounded-panel border border-danger bg-raised px-4 py-2.5 text-left shadow-lg shadow-ink/60">
+      <p className="sr-only" role="status" aria-live="assertive">
+        {liveText}
       </p>
-      <p className="mt-0.5 text-caption text-glaze">
-        {clock
-          ? `Your seat waits ${clock} before it is forfeited.`
-          : "Trying to reach the game server…"}
-      </p>
+      <p className="text-label font-semibold text-danger">{title}</p>
+      <p className="mt-0.5 text-caption text-glaze">{detail}</p>
     </div>
   );
 }

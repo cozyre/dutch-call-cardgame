@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import { cn } from "@/lib/format";
 import { HowToPlayDialog } from "./HowToPlayDialog";
 
@@ -31,6 +32,7 @@ export function HowToPlayButton({
   className,
   iconOnly = false,
 }: HowToPlayButtonProps) {
+  const t = useTranslations("Help");
   const [open, setOpen] = useState(false);
   const previouslyFocused = useRef<HTMLElement | null>(null);
 
@@ -57,7 +59,7 @@ export function HowToPlayButton({
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={iconOnly ? "How to play" : undefined}
+        aria-label={iconOnly ? t("title") : undefined}
         onClick={openDialog}
         className={cn(
           "inline-flex shrink-0 items-center justify-center gap-2 rounded-pill",
@@ -68,7 +70,7 @@ export function HowToPlayButton({
         )}
       >
         <HelpIcon />
-        {iconOnly ? null : "How to play"}
+        {iconOnly ? null : t("title")}
       </button>
       {open ? <HowToPlayDialog onClose={closeDialog} /> : null}
     </>

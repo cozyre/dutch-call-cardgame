@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/Button";
+import { LanguageSwitcher } from "@/components/i18n/LanguageSwitcher";
 import { TextField } from "@/components/ui/TextField";
 import { CardBack } from "@/components/card/CardBack";
 import { CardFace } from "@/components/card/CardFace";
@@ -12,6 +14,10 @@ import { getGameClient } from "@/lib/client/socket-client";
 import { loadPlayerName, savePlayerName } from "@/lib/client/storage";
 import { normaliseRoomCode } from "@/lib/format";
 import type { GameError } from "@/lib/client/game-client";
+import { errorMessage } from "@/i18n/errors";
+import { messageId, type UiMessage } from "@/i18n/messages";
+import { useLiveText } from "@/i18n/use-live-text";
+import { useMessageFormatter } from "@/i18n/use-message";
 
 interface HomeScreenProps {
   initialRoomCode?: string;
@@ -19,13 +25,20 @@ interface HomeScreenProps {
 
 export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
   const router = useRouter();
+  const t = useTranslations("Home");
+  const format = useMessageFormatter();
   const client = useMemo(() => getGameClient(), []);
 
   const [name, setName] = useState(() => loadPlayerName());
   const [roomCode, setRoomCode] = useState(() => normaliseRoomCode(initialRoomCode));
-  const [nameError, setNameError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<UiMessage | null>(null);
+  const [error, setError] = useState<UiMessage | null>(null);
   const [pending, setPending] = useState<"create" | "join" | null>(null);
+  const errorText = error ? format(error) : "";
+  const liveError = useLiveText(
+    error ? messageId(error) : "home-error:none",
+    errorText,
+  );
 
   useEffect(() => {
     client.connect();
@@ -36,7 +49,7 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
     setError(null);
     const trimmed = name.trim();
     if (!trimmed) {
-      setNameError("Enter your name.");
+      setNameError({ key: "Home.errors.enterName" });
       return;
     }
     savePlayerName(trimmed);
@@ -45,7 +58,10 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
       const session = await client.createRoom(trimmed);
       router.push(`/room/${session.code}`);
     } catch (caught) {
-      setError((caught as GameError).message ?? "Could not create the room.");
+      const failure = caught as GameError;
+      setError(
+        failure.code ? errorMessage(failure.code) : { key: "Home.errors.create" },
+      );
     } finally {
       setPending(null);
     }
@@ -56,12 +72,12 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
     setError(null);
     const trimmed = name.trim();
     if (!trimmed) {
-      setNameError("Enter your name.");
+      setNameError({ key: "Home.errors.enterName" });
       return;
     }
     const code = normaliseRoomCode(roomCode);
     if (code.length !== 6) {
-      setError("Enter a 6-character room code.");
+      setError({ key: "Home.errors.roomCode" });
       return;
     }
     savePlayerName(trimmed);
@@ -70,7 +86,10 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
       const session = await client.joinRoom(code, trimmed);
       router.push(`/room/${session.code}`);
     } catch (caught) {
-      setError((caught as GameError).message ?? "Could not join the room.");
+      const failure = caught as GameError;
+      setError(
+        failure.code ? errorMessage(failure.code) : { key: "Home.errors.join" },
+      );
     } finally {
       setPending(null);
     }
@@ -81,6 +100,10 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
   return (
     <main className="relative mx-auto flex min-h-dvh w-full max-w-[1200px] flex-col px-6 py-10 md:items-center md:py-8 xl:items-start xl:px-0 min-[1440px]:py-0">
       <DesktopHero />
+
+      <div className="absolute right-6 top-10 z-20 xl:right-0">
+        <LanguageSwitcher />
+      </div>
 
       <div className="flex w-full flex-col md:my-auto md:w-[482px]">
         <div className="md:hidden">
@@ -102,14 +125,14 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
           </h1>
         </div>
         <p className="mt-3 max-w-[342px] text-body text-glaze md:mt-2 md:max-w-[412px]">
-          Swap, match and memorize. Get down to one card, then call it.
+          {t("tagline")}
         </p>
 
         <div className="mt-4 flex flex-col gap-5 md:mt-8 md:gap-0 md:rounded-panel md:bg-raised md:p-6">
           <div className="flex flex-col gap-3">
             <TextField
-              label="Your name"
-              placeholder="Enter your name"
+              label={t("nameLabel")}
+              placeholder={t("namePlaceholder")}
               value={name}
               onChange={(event) => {
                 setName(event.target.value);
@@ -117,20 +140,20 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
               }}
               maxLength={24}
               autoComplete="nickname"
-              error={nameError}
+              error={nameError ? format(nameError) : null}
             />
             <Button variant="primary" fullWidth onClick={createGame} disabled={busy}>
-              {pending === "create" ? "Creating…" : "Create game"}
+              {pending === "create" ? t("creating") : t("create")}
             </Button>
           </div>
 
           <p className="text-center text-label text-glaze md:mt-3">
-            or join a friend’s game
+            {t("orJoin")}
           </p>
 
           <div className="flex flex-col gap-3 md:mt-3 md:flex-row md:items-end md:gap-4">
             <TextField
-              label="Room code"
+              label={t("roomCodeLabel")}
               placeholder="KQ7M4X"
               value={roomCode}
               onChange={(event) => setRoomCode(normaliseRoomCode(event.target.value))}
@@ -148,21 +171,22 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
               className="md:w-[89px] md:px-0"
             >
               {pending === "join" ? (
-                "Joining…"
+                t("joining")
               ) : (
                 <>
-                  <span className="md:hidden">Join game</span>
-                  <span className="hidden md:inline">Join</span>
+                  <span className="md:hidden">{t("join")}</span>
+                  <span className="hidden md:inline">{t("joinShort")}</span>
                 </>
               )}
             </Button>
           </div>
 
           {error ? (
-            <p className="text-caption text-danger md:mt-3" role="alert">
-              {error}
-            </p>
+            <p className="text-caption text-danger md:mt-3">{errorText}</p>
           ) : null}
+          <p className="sr-only" role="alert">
+            {liveError}
+          </p>
 
           {/* Practice (plan §13 exception): the in-process bot table. Styled
               like the other Home actions (secondary outline) so it reads as a
@@ -173,10 +197,10 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
             className="md:mt-3"
             onClick={() => router.push("/practice")}
           >
-            Play with bots
+            {t("playWithBots")}
           </Button>
           <p className="mt-2 text-caption text-glaze">
-            Practice a full game against 2–5 bots.
+            {t("practiceNote")}
           </p>
         </div>
 

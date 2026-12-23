@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
-import { Bricolage_Grotesque, Fraunces } from "next/font/google";
+import { Bricolage_Grotesque, Fraunces, Noto_Sans_SC } from "next/font/google";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale, getMessages, getTranslations } from "next-intl/server";
+import { htmlLang, type AppLocale } from "@/i18n/config";
 import "./globals.css";
 
 const bricolage = Bricolage_Grotesque({
@@ -13,18 +16,38 @@ const fraunces = Fraunces({
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = {
-  title: "Dutch Call",
-  description: "Real-time online adaptation of the Dutch Call card game.",
-};
+// CJK fallback only: preload is off and the font sits after Bricolage, so
+// English and Indonesian sessions never request these slices.
+const notoSansSc = Noto_Sans_SC({
+  variable: "--font-noto-sans-sc",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  preload: false,
+  display: "swap",
+});
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("Meta");
+  return {
+    title: t("title"),
+    description: t("description"),
+  };
+}
+
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const locale = (await getLocale()) as AppLocale;
+  const messages = await getMessages();
+
   return (
     <html
-      lang="en"
-      className={`${bricolage.variable} ${fraunces.variable} h-full antialiased`}
+      lang={htmlLang(locale)}
+      className={`${bricolage.variable} ${fraunces.variable} ${notoSansSc.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col bg-ink text-tile">{children}</body>
+      <body className="flex min-h-full flex-col bg-ink text-tile">
+        <NextIntlClientProvider locale={locale} messages={messages}>
+          {children}
+        </NextIntlClientProvider>
+      </body>
     </html>
   );
 }

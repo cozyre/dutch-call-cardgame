@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { HowToPlayButton } from "@/components/help/HowToPlayButton";
 import { cn } from "@/lib/format";
+import { useMessageFormatter } from "@/i18n/use-message";
 import { boardHeadline, secondsLeft } from "./game-ui";
 import type { GameView } from "@/game/types";
 
@@ -28,7 +29,8 @@ interface GameHeaderProps {
  * settings, help, activity, leave) lives in the menu.
  */
 export function GameHeader({ view, now, menu, focusMode = false }: GameHeaderProps) {
-  const headline = boardHeadline(view);
+  const format = useMessageFormatter();
+  const headline = format(boardHeadline(view));
   const mine = view.turnPlayerId === view.youId && view.phase === "playing";
   const seconds =
     view.deadlineAt !== null && view.deadlineAt > now
@@ -57,7 +59,7 @@ export function GameHeader({ view, now, menu, focusMode = false }: GameHeaderPro
         {seconds !== null ? (
           <div data-turn-timer className="flex min-w-0 flex-col items-center">
             <span
-              aria-label={`${seconds} seconds remaining`}
+              aria-label={format({ key: "Game.header.timer", values: { seconds } })}
               className={cn(
                 "inline-flex h-9 min-w-12 items-center justify-center rounded-pill border-2 px-3 text-h2 leading-none font-bold tabular-nums md:h-11 md:min-w-14 md:text-h1",
                 urgent

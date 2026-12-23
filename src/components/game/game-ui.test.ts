@@ -1,13 +1,19 @@
 import { describe, expect, it } from "vitest";
+import { createTranslator } from "next-intl";
+import en from "../../../messages/en.json";
 import { projectView } from "@/game/view";
+import {
+  LOCAL_SELF_NAME,
+  UNKNOWN_NAME,
+  messageId,
+  type UiMessage,
+} from "@/i18n/messages";
 import {
   boardHeadline,
   canPickQueenTarget,
-  cardName,
   compactMobileOwnGridSpec,
   describeGameEvent,
   desktopOwnGridSpec,
-  drawnCardSummary,
   eventTone,
   formatClock,
   gridColumns,
@@ -23,9 +29,7 @@ import {
   tableAnnouncementFor,
   peekBadgeFor,
   peekSlotsFor,
-  rankArticle,
   queenSwapCopy,
-  rankLabel,
   revealFaceHidesAt,
   seatStatus,
   statusCopy,
@@ -36,6 +40,42 @@ import { card, makeFixture } from "@/game/testkit";
 import type { Standing } from "@/game/types";
 
 const START = 1_000;
+const translate = createTranslator({ locale: "en", messages: en }) as unknown as (
+  key: string,
+  values?: Record<string, unknown>,
+) => string;
+const list = new Intl.ListFormat("en", { type: "conjunction" });
+
+/** Mirrors `useMessageFormatter` at render time for readable assertions. */
+function format(message: UiMessage): string {
+  const values: Record<string, unknown> = {};
+  if (message.values !== undefined) {
+    for (const [name, raw] of Object.entries(message.values)) {
+      if (name === "rank" && typeof raw === "string") {
+        values[name] = translate(`Cards.ranks.${raw}`);
+      } else if (name === "suit" && typeof raw === "string") {
+        values[name] = translate(`Cards.suits.${raw}`);
+      } else if (name === "names" && Array.isArray(raw)) {
+        values[name] = list.format(
+          raw.map((entry) =>
+            entry === LOCAL_SELF_NAME
+              ? translate("Common.you")
+              : entry === UNKNOWN_NAME
+                ? translate("Common.someone")
+                : String(entry),
+          ),
+        );
+      } else if (raw === LOCAL_SELF_NAME) {
+        values[name] = translate("Common.you");
+      } else if (raw === UNKNOWN_NAME) {
+        values[name] = translate("Common.someone");
+      } else {
+        values[name] = raw;
+      }
+    }
+  }
+  return translate(message.key, values);
+}
 
 function viewFor(setup: {
   step?: Parameters<typeof makeFixture>[0]["step"];
@@ -117,12 +157,31 @@ describe("grid layout", () => {
 });
 
 describe("card names", () => {
-  it("names cards the way the design copy does", () => {
-    expect(cardName("9", "H")).toBe("9 of hearts");
-    expect(cardName("K", "S")).toBe("King of spades");
-    expect(rankLabel("J")).toBe("Jack");
-    expect(rankArticle("7")).toBe("a 7");
-    expect(rankArticle("A")).toBe("a Ace");
+  it("keeps raw rank/suit values in descriptors and localizes at render", () => {
+    const summary = {
+      key: "Game.drawn.summary",
+      values: { rank: "A", suit: "S", value: 1 },
+    } as const;
+    expect(summary.values).toEqual({ rank: "A", suit: "S", value: 1 });
+    expect(format(summary)).toBe("Ace of spades, 1 point");
+    expect(
+      format({
+        key: "Cards.faceLabel",
+        values: { rank: "9", suit: "H" },
+      }),
+    ).toBe("9 of hearts");
+    expect(
+      format({
+        key: "Game.drawn.summary",
+        values: { rank: "4", suit: "H", value: 4 },
+      }),
+    ).toBe("4 of hearts, 4 points");
+    expect(
+      format({
+        key: "Game.drawn.summary",
+        values: { rank: "10", suit: "H", value: 10 },
+      }),
+    ).toBe("10 of hearts, 10 points");
   });
 });
 
@@ -145,12 +204,12 @@ describe("queen target validation", () => {
 describe("seat status copy", () => {
   it("counts cards", () => {
     const view = viewFor({});
-    expect(seatStatus(view, view.players[1], START + 1_000)).toBe("2 cards");
+    expect(format(seatStatus(view, view.players[1], START + 1_000))).toBe("2 cards");
   });
 
   it("counts a single card", () => {
     const view = viewFor({ grids: [[card("5", "S")], [card("6", "H")], [card("9", "S")]] });
-    expect(seatStatus(view, view.players[2], START)).toBe("1 card");
+    expect(format(seatStatus(view, view.players[2], START))).toBe("1 card");
   });
 
   it("shows the active player's countdown", () => {
@@ -159,21 +218,21 @@ describe("seat status copy", () => {
       step: { kind: "awaitChoice", drawn: card("7", "D"), deadlineAt: START + 24_000, selectedIndex: null },
     });
     const view = projectView(state, "p0", START);
-    expect(seatStatus(view, view.players[0], START)).toBe("Their turn · 0:24");
+    expect(format(seatStatus(view, view.players[0], START))).toBe("Their turn · 0:24");
   });
 
   it("shows the reconnect countdown against the 60 s grace window", () => {
     const view = viewFor({ disconnected: true });
-    expect(seatStatus(view, view.players[1], START)).toBe("Reconnecting 0:42");
-    expect(seatStatus(view, view.players[1], START + 18_000)).toBe("Reconnecting 0:24");
+    expect(format(seatStatus(view, view.players[1], START))).toBe("Reconnecting 0:42");
+    expect(format(seatStatus(view, view.players[1], START + 18_000))).toBe("Reconnecting 0:24");
     // the countdown never goes negative
-    expect(seatStatus(view, view.players[1], START + 999_000)).toBe("Reconnecting 0:00");
+    expect(format(seatStatus(view, view.players[1], START + 999_000))).toBe("Reconnecting 0:00");
   });
 });
 
 describe("headline copy", () => {
   it("marks my turn", () => {
-    expect(boardHeadline(viewFor({}))).toBe("Your turn");
+    expect(format(boardHeadline(viewFor({})))).toBe("Your turn");
   });
 
   it("names the choosing player", () => {
@@ -182,11 +241,11 @@ describe("headline copy", () => {
       step: { kind: "awaitChoice", drawn: card("7", "D"), deadlineAt: START + 30_000, selectedIndex: null },
       turnIndex: 1,
     });
-    expect(boardHeadline(projectView(state, "p0", START))).toBe("Player 2 is choosing");
+    expect(format(boardHeadline(projectView(state, "p0", START)))).toBe("Player 2 is choosing");
   });
 
   it("labels the match window", () => {
-    expect(boardHeadline(viewFor({ step: { kind: "matchWindow", rank: "4", deadlineAt: START + 30_000 } }))).toBe(
+    expect(format(boardHeadline(viewFor({ step: { kind: "matchWindow", rank: "4", deadlineAt: START + 30_000 } })))).toBe(
       "Match window",
     );
   });
@@ -197,29 +256,32 @@ describe("event copy", () => {
 
   it("names the rank of a correct burn", () => {
     expect(
-      describeGameEvent(
-        { type: "burned", playerId: "p1", rank: "5", correct: true, cardIndex: 0, penalty: false },
-        { players },
+      format(
+        describeGameEvent(
+          { type: "burned", playerId: "p1", rank: "5", correct: true, cardIndex: 0, penalty: false },
+          { players },
+        )!,
       ),
     ).toBe("Player 2 matched a 5 and discarded it");
   });
 
   it("never names the rank of a wrong burn", () => {
-    const copy = describeGameEvent(
+    const descriptor = describeGameEvent(
       { type: "burned", playerId: "p1", rank: null, correct: false, cardIndex: 0, penalty: true },
       { players },
-    );
+    )!;
+    const copy = format(descriptor);
     expect(copy).toBe("Player 2 burned the wrong card");
     expect(copy).not.toContain("5");
   });
 
   it("describes discards and draws", () => {
-    expect(describeGameEvent({ type: "cardDiscarded", playerId: "p0", rank: "5", suit: "S", cardIndex: null }, { players })).toBe(
+    expect(format(describeGameEvent({ type: "cardDiscarded", playerId: "p0", rank: "5", suit: "S", cardIndex: null }, { players })!)).toBe(
       "Player 1 discarded a 5",
     );
-    expect(describeGameEvent({ type: "cardDrawn", playerId: "p0" }, { players })).toBe("Player 1 drew a card");
-    expect(describeGameEvent({ type: "dutchCalled", playerId: "p0" }, { players })).toBe("Player 1 called Dutch");
-    expect(describeGameEvent({ type: "queenSwapped", a: { playerId: "p0", cardIndex: 0 }, b: { playerId: "p1", cardIndex: 0 } }, { players })).toBe(
+    expect(format(describeGameEvent({ type: "cardDrawn", playerId: "p0" }, { players })!)).toBe("Player 1 drew a card");
+    expect(format(describeGameEvent({ type: "dutchCalled", playerId: "p0" }, { players })!)).toBe("Player 1 called Dutch");
+    expect(format(describeGameEvent({ type: "queenSwapped", a: { playerId: "p0", cardIndex: 0 }, b: { playerId: "p1", cardIndex: 0 } }, { players })!)).toBe(
       "Player 1 swapped two cards",
     );
   });
@@ -232,14 +294,14 @@ describe("event copy", () => {
 describe("match banner copy", () => {
   it("addresses the active player", () => {
     const view = viewFor({ step: { kind: "matchWindow", rank: "7", deadlineAt: START + 30_000 } });
-    expect(matchBannerBody(view, "Player 1", "7")).toBe(
+    expect(format(matchBannerBody(view, "Player 1", "7"))).toBe(
       "You discarded a 7. Tap a matching card to burn it, or choose No match.",
     );
   });
 
   it("addresses everyone else", () => {
     const view = viewFor({ step: { kind: "matchWindow", rank: "7", deadlineAt: START + 30_000 }, turnIndex: 1 });
-    expect(matchBannerBody(view, "Player 2", "7")).toBe(
+    expect(format(matchBannerBody(view, "Player 2", "7"))).toBe(
       "Player 2 discarded a 7. Burn a matching card, or choose No match.",
     );
   });
@@ -256,9 +318,9 @@ describe("match window progress", () => {
     });
 
   it("counts every finished player and names who is still pending on desktop", () => {
-    expect(matchProgress(windowView())).toBe("1/3 done");
-    expect(matchProgress(windowView(), true)).toBe(
-      "1/3 done · waiting for Player 1, Player 3",
+    expect(format(matchProgress(windowView())!)).toBe("1/3 done");
+    expect(format(matchProgress(windowView(), true)!)).toBe(
+      "1/3 done · waiting for Player 1 and Player 3",
     );
   });
 
@@ -310,14 +372,14 @@ describe("peek visibility", () => {
   });
 
   it("labels the seat with the card number, never its value", () => {
-    expect(peekBadgeFor(peeking(), "p1")).toBe("peeking card 1");
+    expect(format(peekBadgeFor(peeking(), "p1")!)).toBe("peeking card 1");
     expect(peekBadgeFor(peeking(), "p2")).toBeNull();
   });
 });
 
 describe("wrong burn copy", () => {
   it("matches the design sentence and never includes a rank", () => {
-    expect(wrongBurnCopy()).toBe("Wrong guess — tap another card to try again");
+    expect(format(wrongBurnCopy())).toBe("Wrong guess — tap another card to try again");
   });
 });
 
@@ -341,7 +403,6 @@ describe("reveal display window", () => {
   });
 });
 
-
 describe("Phase 7 repeat-match copy and helpers", () => {
   const windowView = (attempts: Parameters<typeof viewFor>[0]["matchAttempts"], doneBy: string[] = ["p1", "p2"]) =>
     viewFor({
@@ -362,9 +423,9 @@ describe("Phase 7 repeat-match copy and helpers", () => {
       matchDoneBy: ["p1", "p2"],
     });
     const view = projectView(state, "p0", START);
-    expect(matchProgress(view)).toBe("2/4 done");
-    expect(matchProgress(view, true)).toBe(
-      "2/4 done · waiting for Player 1, Player 4",
+    expect(format(matchProgress(view)!)).toBe("2/4 done");
+    expect(format(matchProgress(view, true)!)).toBe(
+      "2/4 done · waiting for Player 1 and Player 4",
     );
   });
 
@@ -372,7 +433,7 @@ describe("Phase 7 repeat-match copy and helpers", () => {
     const wrong = windowView([
       { playerId: "p0", cardIndex: 1, correct: false, penalty: true },
     ]);
-    expect(matchBannerBody(wrong, "Player 1", "7")).toContain(
+    expect(format(matchBannerBody(wrong, "Player 1", "7"))).toContain(
       "Wrong guess — tap another card to try again",
     );
     const repeated = windowView([
@@ -380,13 +441,13 @@ describe("Phase 7 repeat-match copy and helpers", () => {
       { playerId: "p0", cardIndex: 0, correct: false, penalty: true },
     ]);
     expect(matchFeedbackFor(repeated)).toBe("wrong");
-    expect(matchBannerBody(repeated, "Player 1", "7")).not.toContain("5");
+    expect(format(matchBannerBody(repeated, "Player 1", "7"))).not.toContain("5");
 
     const correct = windowView([
       { playerId: "p0", cardIndex: 0, correct: true, penalty: false },
     ]);
     expect(matchFeedbackFor(correct)).toBe("correct");
-    expect(matchBannerBody(correct, "Player 1", "7")).toContain(
+    expect(format(matchBannerBody(correct, "Player 1", "7"))).toContain(
       "You matched a 7",
     );
 
@@ -395,7 +456,7 @@ describe("Phase 7 repeat-match copy and helpers", () => {
       ["p0", "p1", "p2"],
     );
     expect(matchFeedbackFor(done)).toBe("none");
-    expect(matchBannerBody(done, "Player 1", "7")).toContain("No match for you");
+    expect(format(matchBannerBody(done, "Player 1", "7"))).toContain("No match for you");
   });
 
   it("clears feedback on the next attempt and derives it from myMatch.last", () => {
@@ -407,15 +468,19 @@ describe("Phase 7 repeat-match copy and helpers", () => {
   it("describes matchDone, window close, Jack discards and wrong burns", () => {
     const { players } = viewFor({});
     expect(
-      describeGameEvent(
-        { type: "matchDone", playerId: "p1", reason: "player" },
-        { players },
+      format(
+        describeGameEvent(
+          { type: "matchDone", playerId: "p1", reason: "player" },
+          { players },
+        )!,
       ),
     ).toBe("Player 2 finished matching");
     expect(
-      describeGameEvent(
-        { type: "matchDone", playerId: "p1", reason: "system" },
-        { players },
+      format(
+        describeGameEvent(
+          { type: "matchDone", playerId: "p1", reason: "system" },
+          { players },
+        )!,
       ),
     ).toBe("Player 2 is out for this match window");
     expect(
@@ -425,22 +490,26 @@ describe("Phase 7 repeat-match copy and helpers", () => {
       ),
     ).toBeNull();
     expect(
-      describeGameEvent(
-        { type: "cardDiscarded", playerId: "p0", rank: "J", suit: "S", cardIndex: 0 },
-        { players },
+      format(
+        describeGameEvent(
+          { type: "cardDiscarded", playerId: "p0", rank: "J", suit: "S", cardIndex: 0 },
+          { players },
+        )!,
       ),
     ).toContain("everyone can peek when the window closes");
     expect(
-      describeGameEvent(
-        {
-          type: "burned",
-          playerId: "p1",
-          rank: null,
-          correct: false,
-          cardIndex: 0,
-          penalty: true,
-        },
-        { players },
+      format(
+        describeGameEvent(
+          {
+            type: "burned",
+            playerId: "p1",
+            rank: null,
+            correct: false,
+            cardIndex: 0,
+            penalty: true,
+          },
+          { players },
+        )!,
       ),
     ).toBe("Player 2 burned the wrong card");
   });
@@ -452,20 +521,16 @@ describe("Phase 7 repeat-match copy and helpers", () => {
   });
 
   it("summarises the drawn card and the own-cards hint per interaction state", () => {
-    expect(drawnCardSummary("4", "H", 4)).toBe("4 of hearts, 4 points");
-    expect(drawnCardSummary("10", "H", 10)).toBe("10 of hearts, 10 points");
-    expect(drawnCardSummary("A", "S", 1)).toBe("Ace of spades, 1 point");
-
     const wrong = windowView([
       { playerId: "p0", cardIndex: 0, correct: false, penalty: true },
     ]);
-    expect(ownCardsHint(wrong, true, false)).toContain("tap another card");
+    expect(format(ownCardsHint(wrong, true, false)!)).toContain("tap another card");
     const correct = windowView([
       { playerId: "p0", cardIndex: 0, correct: true, penalty: false },
     ]);
-    expect(ownCardsHint(correct, true, false)).toContain("No match");
+    expect(format(ownCardsHint(correct, true, false)!)).toContain("No match");
     const done = windowView([], ["p0", "p1", "p2"]);
-    expect(ownCardsHint(done, true, false)).toBe("No match — waiting for the others");
+    expect(format(ownCardsHint(done, true, false)!)).toBe("No match — waiting for the others");
 
     const choice = viewFor({
       step: {
@@ -475,8 +540,8 @@ describe("Phase 7 repeat-match copy and helpers", () => {
         selectedIndex: 1,
       } as never,
     });
-    expect(ownCardsHint(choice, true, false)).toContain("Card selected");
-    expect(statusCopy(choice, [])).toContain("Card selected");
+    expect(format(ownCardsHint(choice, true, false)!)).toContain("Card selected");
+    expect(format(statusCopy(choice, [])!)).toContain("Card selected");
   });
 
   it("keeps status and queen-swap copy state-driven", () => {
@@ -484,22 +549,27 @@ describe("Phase 7 repeat-match copy and helpers", () => {
       step: { kind: "awaitQueenSwap", deadlineAt: START + 30_000, resolverId: "p0" },
       turnIndex: 0,
     });
-    expect(queenSwapCopy(queen, [])).toContain("Pick any two cards");
+    expect(format(queenSwapCopy(queen, [])!)).toContain("Pick any two cards");
     expect(
-      queenSwapCopy(queen, [{ playerId: "p0", cardIndex: 0 }]),
+      format(queenSwapCopy(queen, [{ playerId: "p0", cardIndex: 0 }])!),
     ).toBe("Pick the second card.");
     expect(
-      queenSwapCopy(queen, [
-        { playerId: "p0", cardIndex: 0 },
-        { playerId: "p1", cardIndex: 0 },
-      ]),
+      format(
+        queenSwapCopy(queen, [
+          { playerId: "p0", cardIndex: 0 },
+          { playerId: "p1", cardIndex: 0 },
+        ])!,
+      ),
     ).toBe("Both cards picked. Swap them, or skip.");
   });
 
   it("collapses duplicate toasts inside the dedupe window and caps the stack", () => {
     const base: ToastItem = {
       id: 1,
-      message: "Player 2 burned the wrong card",
+      message: {
+        key: "Game.event.wrongBurn",
+        values: { name: "Player 2" },
+      },
       tone: "danger",
       count: 1,
       at: START,
@@ -512,11 +582,17 @@ describe("Phase 7 repeat-match copy and helpers", () => {
     expect(later).toHaveLength(2);
     const capped = mergeToast(
       [base, { ...base, id: 2, at: START + 1_500 }],
-      { ...base, id: 3, message: "Another", at: START + 2_500 },
+      {
+        ...base,
+        id: 3,
+        message: { key: "Game.event.gameOver" },
+        at: START + 2_500,
+      },
       { max: 2 },
     );
     expect(capped).toHaveLength(2);
-    expect(capped[1].message).toBe("Another");
+    expect(capped[1].message).toEqual({ key: "Game.event.gameOver" });
+    expect(messageId(base.message)).toBe('Game.event.wrongBurn|{"name":"Player 2"}');
   });
 
   it("announces game over with the winner, tie or instant win", () => {
@@ -543,43 +619,49 @@ describe("Phase 7 repeat-match copy and helpers", () => {
       isWinner,
       wonOutright,
     });
+    const announcement = (result: Standing[] | null) => {
+      const value = tableAnnouncementFor(over(result))!;
+      return { title: format(value.title), detail: format(value.detail) };
+    };
 
     expect(
-      tableAnnouncementFor(
-        over([standing("Player 2", 2, true), standing("Player 1", 5, false)]),
-      ),
+      announcement([standing("Player 2", 2, true), standing("Player 1", 5, false)]),
     ).toEqual({
       title: "Game over!",
       detail: "Player 2 wins — lowest total 2 points.",
     });
     expect(
-      tableAnnouncementFor(
-        over([standing("Player 2", 3, true), standing("Player 3", 3, true)]),
-      ),
+      announcement([standing("Player 2", 3, true), standing("Player 3", 3, true)]),
     ).toEqual({
       title: "Game over!",
-      detail: "Player 2 & Player 3 tie for the win — 3 points.",
+      detail: "Player 2 and Player 3 tie for the win — 3 points.",
     });
     expect(
-      tableAnnouncementFor(over([standing("Player 1", 0, true, true)])),
+      announcement([standing("Player 1", 0, true, true)]),
     ).toEqual({
       title: "Game over!",
       detail: "Player 1 emptied their grid — instant win.",
     });
-    expect(tableAnnouncementFor(over(null))).toEqual({
+    expect(announcement(null)).toEqual({
       title: "Game over!",
       detail: "Check the final standings.",
     });
   });
 
   it("announces game start, peeks, turns and swaps", () => {
+    const announcement = (view: ReturnType<typeof viewFor>) => {
+      const value = tableAnnouncementFor(view);
+      return value
+        ? { title: format(value.title), detail: format(value.detail) }
+        : null;
+    };
     expect(
-      tableAnnouncementFor(
+      announcement(
         viewFor({ step: { kind: "setupPeek", deadlineAt: START + 30_000 } }),
       ),
     ).toEqual({ title: "Game on!", detail: "Peek at 1 card — tap one of yours." });
     expect(
-      tableAnnouncementFor(
+      announcement(
         viewFor({
           step: { kind: "matchWindow", rank: "4", deadlineAt: START + 30_000 },
         }),
@@ -587,20 +669,20 @@ describe("Phase 7 repeat-match copy and helpers", () => {
     ).toBeNull();
     // The opening turnStart (turnIndex 0 is p0, the viewer).
     expect(
-      tableAnnouncementFor(viewFor({ step: { kind: "turnStart" } })),
+      announcement(viewFor({ step: { kind: "turnStart" } })),
     ).toEqual({
-      title: "Player 1's turn",
+      title: "Player 1’s turn",
       detail: "Tap the draw pile to draw.",
     });
     expect(
-      tableAnnouncementFor(
+      announcement(
         viewFor({
           step: { kind: "turnStart" },
           turnIndex: 1,
         }),
       ),
     ).toEqual({
-      title: "Player 2's turn",
+      title: "Player 2’s turn",
       detail: "Wait for Player 2 to draw.",
     });
     const awaiting = makeFixture({
@@ -608,7 +690,9 @@ describe("Phase 7 repeat-match copy and helpers", () => {
       step: { kind: "awaitPeek", deadlineAt: START + 30_000 },
       peekTokens: [1, 0],
     });
-    expect(tableAnnouncementFor(projectView(awaiting, "p0", START))).toEqual({
+    expect(
+      announcement(projectView(awaiting, "p0", START)),
+    ).toEqual({
       title: "Everyone can peek!",
       detail: "Peek at 1 card — tap one of yours.",
     });
@@ -628,15 +712,19 @@ describe("Phase 7 repeat-match copy and helpers", () => {
   });
 
   it("triggers the swap announcement for the resolver and onlookers", () => {
+    const announcement = (view: ReturnType<typeof viewFor>) => {
+      const value = tableAnnouncementFor(view)!;
+      return { title: format(value.title), detail: format(value.detail) };
+    };
     expect(
-      tableAnnouncementFor(
+      announcement(
         viewFor({
           step: { kind: "awaitQueenSwap", deadlineAt: START + 30_000, resolverId: "p0" },
         }),
       ),
     ).toEqual({ title: "You call swap!", detail: "Pick any two cards on the table." });
     expect(
-      tableAnnouncementFor(
+      announcement(
         viewFor({
           step: { kind: "awaitQueenSwap", deadlineAt: START + 30_000, resolverId: "p1" },
         }),
@@ -653,7 +741,8 @@ describe("Phase 7 repeat-match copy and helpers", () => {
       step: { kind: "awaitPeek", deadlineAt: START + 30_000 },
       peekTokens: [3, 0],
     });
-    expect(tableAnnouncementFor(projectView(manyPeeks, "p0", START))).toEqual({
+    const value = tableAnnouncementFor(projectView(manyPeeks, "p0", START))!;
+    expect({ title: format(value.title), detail: format(value.detail) }).toEqual({
       title: "Everyone can peek!",
       detail: "Peek at 3 cards — tap each one.",
     });

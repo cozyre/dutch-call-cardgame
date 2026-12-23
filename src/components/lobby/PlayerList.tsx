@@ -1,7 +1,9 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { Avatar } from "@/components/ui/Avatar";
 import { cn } from "@/lib/format";
+import { useDisplayName } from "@/i18n/use-display-name";
 import type { LobbyPlayerView } from "@/server/protocol";
 
 interface PlayerListProps {
@@ -24,19 +26,21 @@ export function PlayerList({
   maxPlayers,
   practice = false,
 }: PlayerListProps) {
+  const t = useTranslations("Lobby.players");
+  const displayName = useDisplayName();
   const missing = practice ? 0 : Math.max(0, maxPlayers - players.length);
 
   return (
     <section className="rounded-panel bg-raised p-4 md:p-6">
       <h2 className="text-h2 text-tile">
-        Players {players.length}/{maxPlayers}
+        {t("title", { count: players.length, max: maxPlayers })}
       </h2>
       <ul className="mt-10 flex flex-col gap-3 md:mt-3">
         {players.map((player) => {
           const isYou = player.id === youId;
           const labels = [
-            player.isHost ? "Host" : null,
-            isYou ? "You" : null,
+            player.isHost ? t("host") : null,
+            isYou ? t("you") : null,
           ].filter(Boolean);
           return (
             <li
@@ -47,17 +51,17 @@ export function PlayerList({
               )}
             >
               <Avatar
-                name={player.name}
+                name={displayName(player.name)}
                 size={40}
                 tone={isYou ? "oranje" : "delft"}
                 offline={!player.connected}
               />
               <p className="min-w-0 flex-1 truncate text-label font-medium text-tile">
-                {player.name}
+                {displayName(player.name)}
               </p>
               <p className="shrink-0 text-caption text-glaze">
                 {!player.connected
-                  ? "Reconnecting…"
+                  ? t("reconnecting")
                   : labels.length > 0
                     ? labels.join(" · ")
                     : null}
@@ -71,7 +75,7 @@ export function PlayerList({
               aria-hidden="true"
               className="h-10 w-10 shrink-0 rounded-full border-[1.5px] border-dashed border-glaze/28"
             />
-            <p className="text-label text-glaze">Waiting for a player…</p>
+            <p className="text-label text-glaze">{t("waiting")}</p>
           </li>
         ))}
       </ul>

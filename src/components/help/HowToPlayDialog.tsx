@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import {
   HelpAbilitiesVisual,
   HelpDutchVisual,
@@ -19,6 +20,7 @@ interface HowToPlayDialogProps {
  * Content scrolls inside a fixed-height panel; the page behind is locked.
  */
 export function HowToPlayDialog({ onClose }: HowToPlayDialogProps) {
+  const t = useTranslations("Help");
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
 
@@ -55,14 +57,14 @@ export function HowToPlayDialog({ onClose }: HowToPlayDialogProps) {
               id="how-to-play-title"
               className="text-h1 text-tile md:text-display-l"
             >
-              How to play
+              {t("title")}
             </h2>
-            <p className="mt-1 text-label text-glaze">The rules, at a glance.</p>
+            <p className="mt-1 text-label text-glaze">{t("subtitle")}</p>
           </div>
           <button
             ref={closeRef}
             type="button"
-            aria-label="Close how to play"
+            aria-label={t("close")}
             onClick={() => dialogRef.current?.close()}
             className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-pill text-glaze transition-colors motion-reduce:transition-none hover:bg-tile/5 hover:text-tile focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oranje"
           >
@@ -72,64 +74,58 @@ export function HowToPlayDialog({ onClose }: HowToPlayDialogProps) {
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 md:px-8 md:py-6">
           <p id="how-to-play-intro" className="text-body text-glaze">
-            For 3–6 players. Empty your grid, or call Dutch and finish with the
-            lowest total.
+            {t.rich("intro", {
+              lowest: (chunks: ReactNode) => (
+                <strong className="font-semibold text-tile">{chunks}</strong>
+              ),
+            })}
           </p>
 
           <ol className="mt-6 flex flex-col gap-6">
-            <HelpStep number={1} title="Set up" visual={<HelpSetupVisual />}>
-              Everyone gets 4–12 face-down cards depending on the host’s
-              difficulty. Before play, peek privately at one of them.
+            <HelpStep number={1} title={t("setup.title")} visual={<HelpSetupVisual />}>
+              {t("setup.body")}
             </HelpStep>
 
-            <HelpStep number={2} title="Your turn" visual={<HelpTurnVisual />}>
-              Draw the top centre card. Swap it into your grid — the card it
-              replaces goes to the discard pile — or discard the drawn card. You
-              have 30 seconds.
+            <HelpStep number={2} title={t("turn.title")} visual={<HelpTurnVisual />}>
+              {t("turn.body")}
             </HelpStep>
 
             <HelpStep
               number={3}
-              title="Match window"
+              title={t("match.title")}
               visual={<HelpMatchVisual />}
             >
-              Whenever a card is discarded, everyone gets 20 seconds to burn
-              cards of the same rank from their own grid. You may keep trying:
-              a correct burn removes the card, and a wrong guess briefly shows
-              you that card before a face-down penalty card is added from the
-              centre pile. Choose “No match” when you are done — it is final,
-              and the window closes early once everyone has finished matching.
+              {t.rich("match.body", {
+                noMatch: (chunks: ReactNode) => (
+                  <strong className="font-semibold text-tile">{chunks}</strong>
+                ),
+              })}
             </HelpStep>
 
             <HelpStep
               number={4}
-              title="Jacks and Queens"
+              title={t("abilities.title")}
               visual={<HelpAbilitiesVisual />}
             >
-              Discard a Jack and every player may peek at one of their own cards.
-              Discard a Queen and you may blind-swap any two cards, or skip.
+              {t("abilities.body")}
             </HelpStep>
 
-            <HelpStep number={5} title="Dutch Call" visual={<HelpDutchVisual />}>
-              With exactly one card left, on your turn, call Dutch. The game
-              ends when the turn returns to you. Emptying your grid wins
-              instantly.
+            <HelpStep number={5} title={t("dutch.title")} visual={<HelpDutchVisual />}>
+              {t("dutch.body")}
             </HelpStep>
           </ol>
 
           <section className="mt-8 border-t border-glaze/20 pt-6">
             <div className="flex items-center gap-3">
               <StepNumber number={6} />
-              <h3 className="text-h2 text-tile">Scoring</h3>
+              <h3 className="text-h2 text-tile">{t("scoring.title")}</h3>
             </div>
             <p className="mt-2 text-body text-glaze">
-              When the round ends, total the cards still in your grid. Lowest
-              total wins.
+              {t("scoring.body")}
             </p>
             <HelpScoringVisual />
             <p className="mt-4 text-label text-glaze">
-              Red King 13 · Black King 0 · Jack or Queen 10 · number cards face
-              value.
+              {t("scoring.legend")}
             </p>
           </section>
         </div>

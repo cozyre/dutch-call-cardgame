@@ -1,4 +1,6 @@
+import { useTranslations } from "next-intl";
 import { cn } from "@/lib/format";
+import { useDisplayName } from "@/i18n/use-display-name";
 import { Avatar } from "./Avatar";
 
 interface SeatProps {
@@ -23,10 +25,13 @@ export function Seat({
   isHost = false,
   className,
 }: SeatProps) {
+  const t = useTranslations("Lobby.players");
+  const displayName = useDisplayName();
+  const shownName = displayName(name);
   return (
     <div className={cn("flex min-w-0 items-center gap-3", className)}>
       <div className="relative shrink-0">
-        <Avatar name={name} size={36} offline={!connected} />
+        <Avatar name={shownName} size={36} offline={!connected} />
         {active ? (
           <span
             aria-hidden="true"
@@ -36,8 +41,8 @@ export function Seat({
       </div>
       <div className="min-w-0">
         <p className="flex items-center gap-2 truncate text-label font-medium text-tile">
-          <span className="truncate">{name}</span>
-          {isHost ? <span className="shrink-0 text-caption text-glaze">Host</span> : null}
+          <span className="truncate">{shownName}</span>
+          {isHost ? <span className="shrink-0 text-caption text-glaze">{t("host")}</span> : null}
         </p>
         <p className="truncate text-caption text-glaze">{status}</p>
       </div>

@@ -1,6 +1,10 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import type { GameView, Target } from "@/game/types";
+import { messageId } from "@/i18n/messages";
+import { useLiveText } from "@/i18n/use-live-text";
+import { useMessageFormatter } from "@/i18n/use-message";
 import { statusCopy } from "./game-ui";
 import { ChipButton } from "./ChipButton";
 
@@ -29,9 +33,15 @@ export function StatusStrip({
   onQueenSwap,
   onDeclineQueen,
 }: StatusStripProps) {
+  const t = useTranslations("Game.board");
+  const format = useMessageFormatter();
+  const copyMessage = statusCopy(view, queenPicks);
+  const copy = copyMessage ? format(copyMessage) : null;
+  const liveCopy = useLiveText(
+    copyMessage ? messageId(copyMessage) : "status:none",
+    copy ?? "",
+  );
   if (view.stepKind === "matchWindow") return null;
-
-  const copy = statusCopy(view, queenPicks);
   const showDutch = view.canDutchCall;
   const queenResolver =
     view.stepKind === "awaitQueenSwap" && view.queenResolverId === view.youId;
@@ -40,16 +50,18 @@ export function StatusStrip({
 
   return (
     <section
-      aria-label="Turn status"
+      aria-label={t("turnStatus")}
       className="mx-auto flex min-h-11 w-full max-w-[720px] items-center gap-2 rounded-panel bg-raised px-3 py-2 md:px-4"
     >
       {copy ? (
-        <p
-          aria-live="polite"
-          className="min-w-0 flex-1 text-caption leading-4 text-glaze md:text-label md:leading-5"
-        >
-          {copy}
-        </p>
+        <>
+          <p className="min-w-0 flex-1 text-caption leading-4 text-glaze md:text-label md:leading-5">
+            {copy}
+          </p>
+          <span className="sr-only" aria-live="polite">
+            {liveCopy}
+          </span>
+        </>
       ) : (
         <span className="min-w-0 flex-1" />
       )}
@@ -57,7 +69,7 @@ export function StatusStrip({
       <div className="flex shrink-0 items-center gap-1.5">
         {showDutch ? (
           <ChipButton variant="accent" onClick={onDutchCall} disabled={pending}>
-            Dutch Call
+            {t("dutchCall")}
           </ChipButton>
         ) : null}
         {queenResolver ? (
@@ -66,16 +78,16 @@ export function StatusStrip({
               variant="primary"
               onClick={onQueenSwap}
               disabled={pending || queenPicks.length !== 2}
-              aria-label="Swap the two selected cards"
+              aria-label={t("swapCardsAria")}
             >
-              Swap cards
+              {t("swapCards")}
             </ChipButton>
             <ChipButton
               variant="secondary"
               onClick={onDeclineQueen}
               disabled={pending}
             >
-              Skip
+              {t("skip")}
             </ChipButton>
           </>
         ) : null}
