@@ -8,6 +8,7 @@ import { CardBack } from "./CardBack";
 import { CardFace } from "./CardFace";
 import {
   CARD_FLIP_TRANSITION,
+  CARD_LAYOUT_TRANSITION,
   CARD_LIFT_SPRING,
   CARD_RATIO,
 } from "./card-motion";
@@ -135,7 +136,10 @@ export function Card(props: CardProps) {
       data-card-face={faceUp ? "up" : "down"}
       initial={false}
       animate={{ y: lifted ? -liftDistance : 0 }}
-      transition={CARD_LIFT_SPRING}
+      transition={{
+        y: CARD_LIFT_SPRING,
+        layout: CARD_LAYOUT_TRANSITION,
+      }}
       className={cn("relative block shrink-0 rounded-card", className)}
       style={{ width, height }}
     >

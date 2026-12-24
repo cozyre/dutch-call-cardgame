@@ -18,6 +18,10 @@ interface GameHeaderProps {
    * scrim while the rest of the header is dimmed and made inert.
    */
   focusMode?: boolean;
+  /** Game-start deal: hide the timer and turn indicator, show "Dealing…". */
+  dealing?: boolean;
+  /** Post-deal fade-in for the timer / headline. */
+  revealing?: boolean;
 }
 
 /**
@@ -28,12 +32,21 @@ interface GameHeaderProps {
  * headline sits centered on its own. Secondary information (room code,
  * settings, help, activity, leave) lives in the menu.
  */
-export function GameHeader({ view, now, menu, focusMode = false }: GameHeaderProps) {
+export function GameHeader({
+  view,
+  now,
+  menu,
+  focusMode = false,
+  dealing = false,
+  revealing = false,
+}: GameHeaderProps) {
   const format = useMessageFormatter();
-  const headline = format(boardHeadline(view));
-  const mine = view.turnPlayerId === view.youId && view.phase === "playing";
+  const headline = dealing
+    ? format({ key: "Game.headline.dealing" })
+    : format(boardHeadline(view));
+  const mine = !dealing && view.turnPlayerId === view.youId && view.phase === "playing";
   const seconds =
-    view.deadlineAt !== null && view.deadlineAt > now
+    !dealing && view.deadlineAt !== null && view.deadlineAt > now
       ? secondsLeft(view.deadlineAt, now)
       : null;
   const urgent = seconds !== null && seconds <= 5;
@@ -54,6 +67,8 @@ export function GameHeader({ view, now, menu, focusMode = false }: GameHeaderPro
           "order-2 flex min-w-0 flex-1 justify-center px-1 text-center md:order-3",
           // Raised above the focus scrim (z-30) so the countdown stays clear.
           focusMode && seconds !== null && "relative z-40",
+          // Deal finished: the timer / turn indicator fades in after the pause.
+          revealing && "animate-deal-reveal motion-reduce:animate-none",
         )}
       >
         {seconds !== null ? (

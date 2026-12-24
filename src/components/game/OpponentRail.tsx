@@ -23,6 +23,15 @@ interface OpponentRailProps {
   pickingQueenTargets: boolean;
   queenPicks: Target[];
   onPickOpponent: (playerId: string, cardIndex: number) => void;
+  /**
+   * Deal-at-start (Step 6): planned card count per opponent. Present only
+   * while the intro deal is running — the rail renders faint empty-slot
+   * outlines for the undealt cards and bumps each "N cards" count as cards
+   * land. Omitted in normal play.
+   */
+  dealTotals?: Record<string, number>;
+  /** Post-deal fade-in for the active-turn ring. */
+  revealing?: boolean;
 }
 
 /**
@@ -39,11 +48,14 @@ export function OpponentRail({
   pickingQueenTargets,
   queenPicks,
   onPickOpponent,
+  dealTotals,
+  revealing = false,
 }: OpponentRailProps) {
   const t = useTranslations("Game.board");
   const format = useMessageFormatter();
   const opponents = view.players.filter((player) => player.id !== view.youId);
   const wide = useIsWide();
+  const dealing = dealTotals !== undefined;
 
   if (desktop) {
     return (
@@ -59,12 +71,26 @@ export function OpponentRail({
               key={player.id}
               data-seat-player={player.id}
               className={cn(
-                "min-w-0 flex-1 rounded-panel bg-raised p-2.5 xl:p-3",
-                player.id === view.turnPlayerId && "ring-2 ring-oranje",
+                "relative min-w-0 flex-1 rounded-panel bg-raised p-2.5 xl:p-3",
+                player.id === view.turnPlayerId &&
+                  !revealing &&
+                  "ring-2 ring-oranje",
                 disconnected && "opacity-60",
               )}
             >
-              <SeatPill view={view} player={player} now={now} />
+              {player.id === view.turnPlayerId && revealing ? (
+                <span
+                  aria-hidden="true"
+                  data-seat-ring
+                  className="pointer-events-none absolute inset-0 rounded-panel ring-2 ring-oranje animate-deal-reveal motion-reduce:animate-none"
+                />
+              ) : null}
+              <SeatPill
+                view={view}
+                player={player}
+                now={now}
+                dealing={dealing}
+              />
               <div className="mt-2">
                 {pickingQueenTargets ? (
                   <OpponentPickGrid
@@ -83,6 +109,7 @@ export function OpponentRail({
                     cardCount={player.cardCount}
                     peekIndices={peekSlotsFor(view, player.id)}
                     perRow={wide ? 7 : 5}
+                    dealTotal={dealTotals?.[player.id]}
                   />
                 )}
               </div>
@@ -111,12 +138,21 @@ export function OpponentRail({
               key={player.id}
               data-seat-player={player.id}
               className={cn(
-                "flex min-w-0 flex-col items-center rounded-panel bg-raised px-1 text-center",
+                "relative flex min-w-0 flex-col items-center rounded-panel bg-raised px-1 text-center",
                 compact ? "py-1" : "py-1.5",
-                player.id === view.turnPlayerId && "ring-2 ring-oranje",
+                player.id === view.turnPlayerId &&
+                  !revealing &&
+                  "ring-2 ring-oranje",
                 disconnected && "opacity-50",
               )}
             >
+              {player.id === view.turnPlayerId && revealing ? (
+                <span
+                  aria-hidden="true"
+                  data-seat-ring
+                  className="pointer-events-none absolute inset-0 rounded-panel ring-2 ring-oranje animate-deal-reveal motion-reduce:animate-none"
+                />
+              ) : null}
               <Avatar
                 name={player.name}
                 size={compact ? 28 : 36}
@@ -132,9 +168,13 @@ export function OpponentRail({
                 </p>
               ) : (
                 <p
+                  key={dealing ? `count-${player.cardCount}` : "status"}
                   className={cn(
                     "w-full truncate text-[10px] leading-4",
-                    player.id === view.turnPlayerId ? "text-oranje" : "text-glaze",
+                    player.id === view.turnPlayerId
+                      ? "text-oranje"
+                      : "text-glaze",
+                    dealing && "animate-pile-pop motion-reduce:animate-none",
                   )}
                 >
                   {format(seatStatus(view, player, now))}
@@ -199,10 +239,12 @@ function SeatPill({
   view,
   player,
   now,
+  dealing,
 }: {
   view: GameView;
   player: GameView["players"][number];
   now: number;
+  dealing: boolean;
 }) {
   const format = useMessageFormatter();
   const peeking = peekBadgeFor(view, player.id);
@@ -219,9 +261,11 @@ function SeatPill({
           </p>
         ) : (
           <p
+            key={dealing ? `count-${player.cardCount}` : "status"}
             className={cn(
               "truncate text-caption",
               player.id === view.turnPlayerId ? "text-oranje" : "text-glaze",
+              dealing && "animate-pile-pop motion-reduce:animate-none",
             )}
           >
             {format(seatStatus(view, player, now))}
@@ -241,21 +285,25 @@ function OpponentFan({
   cardCount,
   peekIndices,
   perRow,
+  dealTotal,
 }: {
   playerId: string;
   cardCount: number;
   peekIndices: Set<number>;
   perRow: number;
+  /** During the intro deal: planned total so undealt slots show outlines. */
+  dealTotal?: number;
 }) {
   const format = useMessageFormatter();
-  if (cardCount <= 0) {
+  const totalCount = dealTotal ?? cardCount;
+  if (totalCount <= 0) {
     return (
       <p className="text-caption text-glaze">{format({ key: "Game.board.noCards" })}</p>
     );
   }
   const rows: { start: number; count: number }[] = [];
-  for (let start = 0; start < cardCount; start += perRow) {
-    rows.push({ start, count: Math.min(perRow, cardCount - start) });
+  for (let start = 0; start < totalCount; start += perRow) {
+    rows.push({ start, count: Math.min(perRow, totalCount - start) });
   }
   const overlapped = perRow >= 7 ? -26 : -22;
 
@@ -269,7 +317,8 @@ function OpponentFan({
         <div key={row.start} className="flex">
           {Array.from({ length: row.count }, (_, offset) => {
             const index = row.start + offset;
-            const peeked = peekIndices.has(index);
+            const rendered = index < cardCount;
+            const peeked = rendered && peekIndices.has(index);
             return (
               <div
                 key={index}
@@ -283,10 +332,21 @@ function OpponentFan({
                     "z-10 animate-pulse ring-2 ring-glaze motion-reduce:animate-none",
                 )}
               >
-                {/* Opponent cards are count-only in GameView: a synthetic
-                    slot id is enough (and reveals nothing) until a public
-                    event promotes the card to a flight. */}
-                <Card cardId={`opp:${playerId}:${index}`} face={null} width={44} />
+                {rendered ? (
+                  /* Opponent cards are count-only in GameView: a synthetic
+                     slot id is enough (and reveals nothing) until a public
+                     event promotes the card to a flight. */
+                  <Card
+                    cardId={`opp:${playerId}:${index}`}
+                    face={null}
+                    width={44}
+                  />
+                ) : (
+                  <div
+                    data-card-placeholder
+                    className="h-[62px] w-11 rounded-card border border-dashed border-glaze/30 bg-tile/[0.04]"
+                  />
+                )}
               </div>
             );
           })}

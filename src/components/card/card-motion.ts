@@ -65,8 +65,37 @@ export const CARD_FLIGHT_DURATION_S = 0.46;
 export const CARD_FLIGHT_LIFETIME_MS = 640;
 /** Reduced motion: a short ghost fade instead of a spatial throw. */
 export const CARD_FLIGHT_REDUCED_MS = 220;
+/** Fail-safe dismiss for the reduced-motion fade (margin over the fade). */
+export const CARD_FLIGHT_REDUCED_LIFETIME_MS = CARD_FLIGHT_REDUCED_MS + 160;
 /** Second half of a two-way swap (queen swap / drawn-card swap) starts later. */
 export const CARD_FLIGHT_STAGGER_MS = 60;
+
+/** Hand gap-close (Phase 8, Step 3): hold after a correct burn lands, then slide. */
+export const CARD_GAP_HOLD_MS = 100;
+/** Gap-closing / penalty-make-room layout slide (~250 ms). */
+export const CARD_LAYOUT_TRANSITION: Transition = {
+  duration: 0.25,
+  ease: [0.2, 0.8, 0.2, 1],
+};
+
+/** Correct-guess landing effects (Phase 8, Step 4). */
+export const CARD_IMPACT_WAVE_MS = 700;
+/** Glow ring holds ~600 ms (120 ms fade-in + 600 ms hold + ~380 ms fade-out). */
+export const CARD_CORRECT_IMPACT_MS = 1_100;
+export const CARD_IMPACT_GLOW_HOLD_MS = 600;
+/**
+ * Discard pile bump on correct-guess impact (scale 1 → 1.05 → 1). Driven by
+ * the Tailwind `animate-discard-bump` token in `globals.css`; this duration is
+ * the matching cleanup window for the class.
+ */
+export const CARD_DISCARD_BUMP_MS = 260;
+
+/** Penalty-draw landing pulse (Phase 8, Step 5): 3 pulses then fade out. */
+export const CARD_PENALTY_PULSE_MS = 1_500;
+export const CARD_PENALTY_IMPACT_MS = 1_800;
+
+/** Reduced motion: no trail/wave/pulse — a simple glow fades in and out. */
+export const CARD_IMPACT_REDUCED_MS = 900;
 /**
  * One easing curve per flight segment (source → arc apex → destination).
  * The first segment starts slowly so the card is visibly picked up from its
@@ -82,6 +111,15 @@ export const CARD_FLIGHT_TRANSITION: Transition = {
   duration: CARD_FLIGHT_DURATION_S,
   ease: CARD_FLIGHT_EASE,
 };
+
+/** Game-start deal flight (Phase 8, Step 6): gentle arc, brief settle. */
+export const DEAL_FLIGHT_EASE: [number, number, number, number] = [
+  0.22, 0.8, 0.25, 1,
+];
+/** Card scales up slightly on landing before settling to 1.04 → 1. */
+export const CARD_DEAL_LAND_SCALE = 1.04;
+/** Max degrees a dealt card tilts toward its destination. */
+export const CARD_DEAL_ROTATION_MAX = 7;
 
 /**
  * Fail-safe lifetime for the focus entrance. The spring settles in ~400 ms;

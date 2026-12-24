@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { CardSlot } from "./CardSlot";
 import { CARD_SIZES, type CardSize } from "@/components/card/CardBack";
@@ -25,15 +26,26 @@ interface PlayerGridProps {
   actionVerb?: string;
   /** Gap between slots, px. Narrower on mobile to keep the board one screen. */
   gap?: number;
-  /** A slot that just arrived (a penalty card) — it drops in immediately. */
-  enterIndex?: number | null;
   /** The viewer's latest wrong-match slot — brief danger shake ring. */
   wrongIndex?: number | null;
   /**
-   * Slots whose incoming card is still flying in (swap-drawn); render them
-   * hidden while preserving their layout box as the flight target.
+   * Slots whose incoming card is still flying in (swap-drawn / penalty);
+   * render them hidden while preserving their layout box as the flight
+   * target.
    */
   hiddenSlots?: ReadonlySet<number>;
+  /**
+   * Former slot index to reserve with a hidden placeholder after a correct
+   * burn (Step 3 gap close). The placeholder sits at the old visual position
+   * until the impact hold releases, then the remaining cards slide together.
+   */
+  gapSlot?: number | null;
+  /**
+   * Deal-at-start (Step 6): slots whose card has not landed yet. The real
+   * `<Card>` stays mounted (hidden) with its opaque cardId while a faint
+   * empty-slot outline marks where the card is flying to.
+   */
+  pendingSlots?: ReadonlySet<number>;
   className?: string;
 }
 
@@ -56,13 +68,82 @@ export function PlayerGrid({
   onSlotClick,
   actionVerb,
   gap = 12,
-  enterIndex = null,
   wrongIndex = null,
   hiddenSlots,
+  gapSlot = null,
+  pendingSlots,
   className,
 }: PlayerGridProps) {
   const t = useTranslations("Game.board");
   const { width, height } = CARD_SIZES[size];
+  const gapPosition =
+    gapSlot === null ? null : Math.min(Math.max(gapSlot, 0), grid.length);
+
+  const cells: ReactNode[] = [];
+  for (const entry of grid) {
+    if (gapPosition !== null && entry.index === gapPosition) {
+      cells.push(
+        <div
+          key="card-gap-placeholder"
+          aria-hidden="true"
+          data-card-gap
+          style={{ width, height }}
+          className="shrink-0"
+        />,
+      );
+    }
+    const state = slotStates[entry.index] ?? "idle";
+    const pending = pendingSlots?.has(entry.index) ?? false;
+    cells.push(
+      <div
+        key={entry.cardId}
+        data-card-player={playerId}
+        data-card-id={entry.cardId}
+        data-card-index={entry.index}
+        style={{ width, height }}
+        className={cn(
+          "relative shrink-0",
+          entry.index === wrongIndex &&
+            "animate-wrong-shake motion-reduce:animate-none",
+        )}
+      >
+        {pending ? (
+          <div
+            aria-hidden="true"
+            data-card-placeholder
+            className="absolute inset-0 rounded-card border border-dashed border-glaze/30 bg-tile/[0.04]"
+          />
+        ) : null}
+        <CardSlot
+          card={entry}
+          size={size}
+          state={state}
+          showFace={faceSlots?.has(entry.index) ?? false}
+          onClick={onSlotClick ? () => onSlotClick(entry.index) : undefined}
+          actionLabel={
+            state === "selectable" && actionVerb
+              ? t("cardAction", { verb: actionVerb, index: entry.index + 1 })
+              : undefined
+          }
+          wrong={entry.index === wrongIndex}
+          hidden={pending || (hiddenSlots?.has(entry.index) ?? false)}
+          layout
+        />
+      </div>,
+    );
+  }
+  if (gapPosition !== null && gapPosition === grid.length) {
+    cells.push(
+      <div
+        key="card-gap-placeholder"
+        aria-hidden="true"
+        data-card-gap
+        style={{ width, height }}
+        className="shrink-0"
+      />,
+    );
+  }
+
   return (
     <div
       className={cn("flex flex-wrap content-start", className)}
@@ -71,41 +152,7 @@ export function PlayerGrid({
         maxWidth: columns * width + (columns - 1) * gap,
       }}
     >
-      {grid.map((entry) => {
-        const state = slotStates[entry.index] ?? "idle";
-        return (
-          <div
-            key={entry.cardId}
-            data-card-player={playerId}
-            data-card-id={entry.cardId}
-            data-card-index={entry.index}
-            style={{ width, height }}
-            className={cn(
-              "shrink-0",
-              entry.index === enterIndex &&
-                "animate-penalty motion-reduce:animate-none",
-              entry.index === wrongIndex &&
-                "animate-wrong-shake motion-reduce:animate-none",
-            )}
-          >
-            <CardSlot
-              card={entry}
-              size={size}
-              state={state}
-              showFace={faceSlots?.has(entry.index) ?? false}
-              onClick={onSlotClick ? () => onSlotClick(entry.index) : undefined}
-              actionLabel={
-                state === "selectable" && actionVerb
-                  ? t("cardAction", { verb: actionVerb, index: entry.index + 1 })
-                  : undefined
-              }
-              wrong={entry.index === wrongIndex}
-              hidden={hiddenSlots?.has(entry.index) ?? false}
-              layout
-            />
-          </div>
-        );
-      })}
+      {cells}
     </div>
   );
 }

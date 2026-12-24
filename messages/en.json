@@ -313,6 +313,10 @@
       "discardTop": "Discard top: {rank} of {suit}",
       "empty": "The discard pile is empty"
     },
+    "impact": {
+      "correct": "Correct",
+      "penalty": "+1 card"
+    },
     "drawn": {
       "summary": "{rank} of {suit}, {value, plural, one {# point} other {# points}}",
       "region": "Drawn card",
@@ -452,10 +456,14 @@
   },
   "Dev": {
     "cards": {
-      "toolbarLabel": "Card motion lab · Step 2",
+      "toolbarLabel": "Card motion lab · Step 6",
       "drawFocus": "Draw & focus",
       "opponentDiscard": "Opponent discard",
       "opponentSwap": "Opponent swap",
+      "correctBurn": "Correct burn",
+      "penaltyDraw": "Penalty draw",
+      "replayDeal": "Replay deal",
+      "slowMotion": "0.25× slow motion",
       "reset": "Reset table",
       "timerAria": "{seconds, plural, one {# second remaining} other {# seconds remaining}}",
       "chooseCard": "Choose a card",
@@ -467,6 +475,9 @@
       "lastSwapped": "Swapped: drawn card went face down into card {slot}; {rank} of {suit} went to discard.",
       "lastOpponentDiscard": "Opponent discard: Maya’s drawn card flew to the discard pile.",
       "lastOpponentSwap": "Opponent swap: Jo’s slot card flew to discard and a face-down drawn card flew into the slot.",
+      "lastCorrectBurn": "Correct burn: card {slot} flew to the discard pile with a green trail; the hand closed the gap and the discard pile bumped.",
+      "lastPenaltyDraw": "Penalty draw: a face-down card flew from the draw pile with a red trail and landed with a red pulse.",
+      "lastDeal": "Deal replay: cards flew from the full draw pile to every seat before the table unlocked.",
       "metaTitle": "Card motion lab · Dutch Call",
       "metaDescription": "Development-only playground for the table’s card animations."
     }

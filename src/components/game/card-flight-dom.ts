@@ -84,12 +84,20 @@ function centeredCardFromRect(
   };
 }
 
-/** Convert a seat / own-hand container into a card-sized rect at its centre. */
-function centeredCardRect(element: Element | null): FlightRect | null {
+/** Card-sized rect centred on an arbitrary element (seat panels, stacks). */
+export function centeredCardRect(
+  element: Element | null,
+  size: { width: number; height: number } = CARD_SIZES.M,
+): FlightRect | null {
   if (!element) return null;
   const rect = element.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return null;
-  return centeredCardFromRect(rect.left, rect.top, rect.width, rect.height);
+  return {
+    x: rect.left + rect.width / 2 - size.width / 2,
+    y: rect.top + rect.height / 2 - size.height / 2,
+    width: size.width,
+    height: size.height,
+  };
 }
 
 /**
@@ -128,6 +136,27 @@ function ownHandRect(): FlightRect | null {
   );
 }
 
+/**
+ * The newest (highest-index) rendered slot of a player's grid. A penalty
+ * card is appended to the grid, so this is its destination slot; opponent
+ * mobile fans have no slot DOM and fall back to the seat/own-hand rect.
+ */
+function newestSlotRect(playerId: string, youId: string): FlightRect | null {
+  if (typeof document === "undefined") return null;
+  const slots = document.querySelectorAll(
+    `[data-card-player="${playerId}"][data-card-index]`,
+  );
+  let best: { index: number; rect: FlightRect } | null = null;
+  for (const slot of slots) {
+    const index = Number(slot.getAttribute("data-card-index"));
+    if (!Number.isFinite(index)) continue;
+    const rect = rectOfElement(slot);
+    if (!rect) continue;
+    if (!best || index >= best.index) best = { index, rect };
+  }
+  return best?.rect ?? seatRect(playerId, youId);
+}
+
 function seatRect(playerId: string, youId: string): FlightRect | null {
   if (playerId === youId) return ownHandRect();
   if (typeof document === "undefined") return null;
@@ -157,6 +186,8 @@ function resolveLive(anchor: FlightAnchor, youId: string): FlightRect | null {
       );
     case "seat":
       return seatRect(anchor.playerId, youId);
+    case "newSlot":
+      return newestSlotRect(anchor.playerId, youId);
     case "slot":
       return (
         rectOfElement(

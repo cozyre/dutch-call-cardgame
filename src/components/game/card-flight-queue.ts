@@ -93,6 +93,7 @@ export const EMPTY_FLIGHT_LANDINGS: CardFlightLandings = {
 export function deriveFlightLandings(
   state: FlightQueueState,
   youId: string,
+  ownCardCount = 0,
 ): CardFlightLandings {
   if (state.active.length === 0 && state.queue.length === 0) {
     return EMPTY_FLIGHT_LANDINGS;
@@ -105,6 +106,15 @@ export function deriveFlightLandings(
     }
     if (spec.to.kind === "slot" && spec.to.playerId === youId) {
       ownSlots.add(spec.to.cardIndex);
+    }
+    if (
+      spec.to.kind === "newSlot" &&
+      spec.to.playerId === youId &&
+      ownCardCount > 0
+    ) {
+      // A penalty card is appended to the grid, so the newest slot is the
+      // last index of the current view.
+      ownSlots.add(ownCardCount - 1);
     }
   };
   for (const entry of state.active) inspect(entry.spec);

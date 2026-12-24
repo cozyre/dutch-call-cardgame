@@ -97,6 +97,25 @@ describe("card flight queue (Step 2 polish)", () => {
     expect(deriveFlightLandings(state, "you").ownSlots.has(2)).toBe(true);
   });
 
+  it("hides the viewer's newest slot while a penalty flight is incoming", () => {
+    const ownPenalty = entriesFor(
+      { type: "penaltyAdded", playerId: "you" },
+      1,
+    );
+    let state = push(EMPTY_FLIGHT_QUEUE, ownPenalty);
+    expect(deriveFlightLandings(state, "you", 7).ownSlots.has(6)).toBe(true);
+    expect(deriveFlightLandings(state, "you", 0).ownSlots.size).toBe(0);
+
+    // Another player's penalty never hides one of the viewer's slots.
+    state = flightQueueReducer(state, { type: "dismiss", id: 1 });
+    const otherPenalty = entriesFor(
+      { type: "penaltyAdded", playerId: "maya" },
+      2,
+    );
+    state = push(state, otherPenalty);
+    expect(deriveFlightLandings(state, "you", 4).ownSlots.size).toBe(0);
+  });
+
   it("ignores empty pushes and dismisses for unknown ids", () => {
     let state = push(EMPTY_FLIGHT_QUEUE, []);
     expect(state).toBe(EMPTY_FLIGHT_QUEUE);

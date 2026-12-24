@@ -313,6 +313,10 @@
       "discardTop": "Kartu teratas buangan: {rank} {suit}",
       "empty": "Tumpukan buangan kosong"
     },
+    "impact": {
+      "correct": "Benar",
+      "penalty": "+1 kartu"
+    },
     "drawn": {
       "summary": "{rank} {suit}, {value, plural, one {# poin} other {# poin}}",
       "region": "Kartu yang ditarik",
@@ -452,10 +456,14 @@
   },
   "Dev": {
     "cards": {
-      "toolbarLabel": "Lab gerak kartu · Langkah 2",
+      "toolbarLabel": "Lab gerak kartu · Langkah 6",
       "drawFocus": "Tarik & fokus",
       "opponentDiscard": "Lawan buang",
       "opponentSwap": "Lawan tukar",
+      "correctBurn": "Bakar benar",
+      "penaltyDraw": "Tarik penalti",
+      "replayDeal": "Ulangi pembagian",
+      "slowMotion": "Gerakan lambat 0,25×",
       "reset": "Atur ulang meja",
       "timerAria": "{seconds, plural, one {# detik tersisa} other {# detik tersisa}}",
       "chooseCard": "Pilih kartu",
@@ -467,6 +475,9 @@
       "lastSwapped": "Ditukar: kartu yang ditarik masuk tertutup ke kartu {slot}; {rank} {suit} masuk ke buangan.",
       "lastOpponentDiscard": "Lawan buang: kartu yang ditarik Maya terbang ke tumpukan buangan.",
       "lastOpponentSwap": "Lawan tukar: kartu slot Jo terbang ke buangan dan kartu tertutup yang ditarik terbang ke slot.",
+      "lastCorrectBurn": "Bakar benar: kartu {slot} terbang ke tumpukan buangan dengan jejak hijau; celah tangan menutup dan tumpukan buangan bergetar.",
+      "lastPenaltyDraw": "Tarik penalti: kartu tertutup terbang dari tumpukan ambil dengan jejak merah dan mendarat dengan denyut merah.",
+      "lastDeal": "Ulangi pembagian: kartu terbang dari tumpukan ambil penuh ke setiap kursi sebelum meja terbuka.",
       "metaTitle": "Lab gerak kartu · Dutch Call",
       "metaDescription": "Playground khusus pengembangan untuk animasi kartu di meja."
     }

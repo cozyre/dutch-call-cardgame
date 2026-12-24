@@ -11,9 +11,14 @@ import type { GameEvent, Rank, Suit } from "@/game/types";
 export type FlightAnchor =
   | { kind: "pile"; pile: "draw" | "discard" }
   | { kind: "slot"; playerId: string; cardIndex: number }
+  /** The newest slot of a player's grid (the card a penalty just added). */
+  | { kind: "newSlot"; playerId: string }
   | { kind: "seat"; playerId: string }
   /** The viewer's own draw-focus card (`DrawnCardFocus`). */
   | { kind: "focus"; playerId: string };
+
+/** Landing treatment attached to a flight (Steps 4–5). */
+export type FlightEffect = "correct" | "penalty";
 
 export interface FlightSpec {
   /** Unique within one event (e.g. "discard", "swap-in"). */
@@ -26,6 +31,11 @@ export interface FlightSpec {
   actorId: string;
   delayMs: number;
   arc: boolean;
+  /**
+   * Optional landing treatment: trail tone, impact wave/pulse, card glow and
+   * short label ("Correct" / "+1 card"). Only correct burns and penalty draws.
+   */
+  effect?: FlightEffect;
 }
 
 export function flightSpecsForEvent(
@@ -120,6 +130,7 @@ export function flightSpecsForEvent(
           actorId: event.playerId,
           delayMs: 0,
           arc: true,
+          effect: "correct",
         },
       ];
     }
@@ -128,11 +139,15 @@ export function flightSpecsForEvent(
         {
           key: "penalty",
           from: { kind: "pile", pile: "draw" },
-          to: { kind: "seat", playerId: event.playerId },
+          // Land in the newly added last slot of the penalized player's hand
+          // (falls back to their seat when no slot DOM exists, e.g. mobile
+          // opponent fans).
+          to: { kind: "newSlot", playerId: event.playerId },
           face: null,
           actorId: event.playerId,
           delayMs: 0,
           arc: true,
+          effect: "penalty",
         },
       ];
     case "queenSwapped": {
