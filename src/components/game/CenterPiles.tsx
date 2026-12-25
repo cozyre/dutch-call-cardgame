@@ -1,5 +1,6 @@
 "use client";
 
+import { motion } from "motion/react";
 import { Card } from "@/components/card/Card";
 import { CARD_SIZES, type CardSize } from "@/components/card/CardBack";
 import type { GameView } from "@/game/types";
@@ -32,6 +33,12 @@ interface CenterPilesProps {
    * count changes; a step remount alone must not pop the pile.
    */
   popDrawPile?: boolean;
+  /** Correct-burn impact: tiny discard-top bump (scale 1 → 1.05 → 1). */
+  bumpDiscard?: boolean;
+  /** Game-start deal intro: a brief shuffle shake on the draw pile. */
+  shuffling?: boolean;
+  /** Shuffle shake duration in ms (scaled by the lab's slow-motion toggle). */
+  shuffleDurationMs?: number;
 }
 
 /**
@@ -52,6 +59,9 @@ export function CenterPiles({
   discardTop: discardTopOverride,
   suppressDiscardTop = false,
   popDrawPile = true,
+  bumpDiscard = false,
+  shuffling = false,
+  shuffleDurationMs = 500,
 }: CenterPilesProps) {
   // The center piles read as the same card family as the hand: L on desktop,
   // M on mobile, and S on a short phone so both piles plus their captions
@@ -105,7 +115,26 @@ export function CenterPiles({
             key={`draw-${view.drawPileCount}`}
             className={cn("rounded-card", drawPopClass)}
           >
-            <Card cardId="pile:draw" face={null} width={width} />
+            <motion.div
+              data-draw-deck
+              initial={shuffling ? { rotate: 0, x: 0, y: 0 } : false}
+              animate={
+                shuffling
+                  ? {
+                      rotate: [0, -3.5, 3.5, -2.5, 2, 0],
+                      x: [0, -3, 3, -2, 1.5, 0],
+                      y: [0, 1.5, -1.5, 1, -1, 0],
+                    }
+                  : { rotate: 0, x: 0, y: 0 }
+              }
+              transition={
+                shuffling
+                  ? { duration: shuffleDurationMs / 1000, ease: "easeInOut" }
+                  : { duration: 0 }
+              }
+            >
+              <Card cardId="pile:draw" face={null} width={width} />
+            </motion.div>
           </div>
         )}
       </Pile>
@@ -118,6 +147,7 @@ export function CenterPiles({
             className={cn(
               "rounded-card",
               suppressDiscardTop && "opacity-0",
+              bumpDiscard && "animate-discard-bump motion-reduce:animate-none",
             )}
           >
             <Card

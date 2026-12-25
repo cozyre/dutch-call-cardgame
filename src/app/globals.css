@@ -76,13 +76,14 @@
   --duration-move: 260ms;
   --ease-out-snap: cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-pile-pop: pile-pop 220ms var(--ease-out-snap);
-  --animate-penalty: penalty-in 420ms var(--ease-out-snap) both;
+  --animate-discard-bump: discard-bump 260ms var(--ease-out-snap);
   --animate-wrong-shake: wrong-shake 220ms var(--ease-out-snap);
   --animate-pop-in: pop-in 320ms var(--ease-out-snap) both;
   --animate-announcement-in: announcement-in 240ms var(--ease-out-snap) both;
   --animate-announcement-out: announcement-out 180ms ease-in both;
   --animate-announcement-detail: announcement-detail 360ms var(--ease-out-snap) both;
   --animate-timer-danger: timer-danger 600ms ease-in-out infinite alternate;
+  --animate-deal-reveal: deal-reveal 260ms ease-out both;
 
   @keyframes pile-pop {
     0% {
@@ -96,14 +97,15 @@
     }
   }
 
-  @keyframes penalty-in {
-    from {
-      opacity: 0;
-      transform: translateY(-12px) scale(0.92);
+  @keyframes discard-bump {
+    0% {
+      transform: scale(1);
     }
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1);
+    45% {
+      transform: scale(1.05);
+    }
+    100% {
+      transform: scale(1);
     }
   }
 
@@ -180,6 +182,15 @@
     to {
       border-color: var(--color-tile);
       color: var(--color-tile);
+    }
+  }
+
+  @keyframes deal-reveal {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
     }
   }
 }

@@ -283,7 +283,7 @@
       "turnStatus": "回合状态",
       "dutchCall": "喊 Dutch",
       "swapCards": "交换牌",
-      "swapCardsAria": "交换选中的两张牌",
+      "swapCardsAria": "交换牌",
       "skip": "跳过",
       "yourCards": "你的牌",
       "checking": "检查中…",
@@ -312,6 +312,10 @@
       "drawCard": "抽一张牌",
       "discardTop": "弃牌堆顶牌：{suit}{rank}",
       "empty": "弃牌堆为空"
+    },
+    "impact": {
+      "correct": "正确",
+      "penalty": "+1 张牌"
     },
     "drawn": {
       "summary": "{suit}{rank}，{value} 分",
@@ -452,10 +456,14 @@
   },
   "Dev": {
     "cards": {
-      "toolbarLabel": "卡牌动效实验室 · 第 2 步",
+      "toolbarLabel": "卡牌动效实验室 · 第 6 步",
       "drawFocus": "抽牌并聚焦",
       "opponentDiscard": "对手弃牌",
       "opponentSwap": "对手交换",
+      "correctBurn": "正确烧牌",
+      "penaltyDraw": "罚抽一张",
+      "replayDeal": "重播发牌",
+      "slowMotion": "0.25× 慢动作",
       "reset": "重置牌桌",
       "timerAria": "剩余 {seconds} 秒",
       "chooseCard": "选择一张牌",
@@ -467,6 +475,9 @@
       "lastSwapped": "已交换：抽到的牌背面朝上放入第 {slot} 张牌；{suit}{rank} 进入弃牌堆。",
       "lastOpponentDiscard": "对手弃牌：Maya 抽到的牌飞入弃牌堆。",
       "lastOpponentSwap": "对手交换：Jo 的槽位牌飞入弃牌堆，一张背面朝上的抽牌飞入该槽位。",
+      "lastCorrectBurn": "正确烧牌：第 {slot} 张牌带着绿色拖尾飞入弃牌堆；手牌合拢缺口，弃牌堆轻微弹动。",
+      "lastPenaltyDraw": "罚抽一张：一张背面朝上的牌带着红色拖尾从抽牌堆飞入手中，并以红色脉冲光效落位。",
+      "lastDeal": "重播发牌：牌从满抽牌堆飞向每个座位，随后牌桌解锁。",
       "metaTitle": "卡牌动效实验室 · Dutch Call",
       "metaDescription": "仅用于开发的牌桌卡牌动画试验场。"
     }

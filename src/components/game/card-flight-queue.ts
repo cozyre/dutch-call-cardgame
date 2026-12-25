@@ -77,6 +77,13 @@ export interface CardFlightLandings {
   /** The viewer's own grid slots receiving a card — hide them until arrival. */
   ownSlots: ReadonlySet<number>;
   /**
+   * Incoming `newSlot` flights per player (penalty cards appended to a grid).
+   * The hand/fan withholds appended cards until these land instead of hiding
+   * an already-rendered slot: a new slot in the flex flow would shift cards
+   * (and move the centre piles) before its flight arrives.
+   */
+  newSlotFlightsByPlayer: ReadonlyMap<string, number>;
+  /**
    * Flights are active or queued: inputs are held until the animation queue
    * has fully drained so the next operation never piles more cards into the
    * air at the same time.
@@ -87,6 +94,7 @@ export interface CardFlightLandings {
 export const EMPTY_FLIGHT_LANDINGS: CardFlightLandings = {
   discard: false,
   ownSlots: new Set<number>(),
+  newSlotFlightsByPlayer: new Map<string, number>(),
   busy: false,
 };
 
@@ -99,6 +107,7 @@ export function deriveFlightLandings(
   }
   let discard = false;
   const ownSlots = new Set<number>();
+  const newSlotFlightsByPlayer = new Map<string, number>();
   const inspect = (spec: FlightSpec) => {
     if (spec.to.kind === "pile" && spec.to.pile === "discard") {
       discard = true;
@@ -106,10 +115,17 @@ export function deriveFlightLandings(
     if (spec.to.kind === "slot" && spec.to.playerId === youId) {
       ownSlots.add(spec.to.cardIndex);
     }
+    if (spec.to.kind === "newSlot") {
+      const playerId = spec.to.playerId;
+      newSlotFlightsByPlayer.set(
+        playerId,
+        (newSlotFlightsByPlayer.get(playerId) ?? 0) + 1,
+      );
+    }
   };
   for (const entry of state.active) inspect(entry.spec);
   for (const batch of state.queue) {
     for (const entry of batch) inspect(entry.spec);
   }
-  return { discard, ownSlots, busy: true };
+  return { discard, ownSlots, newSlotFlightsByPlayer, busy: true };
 }

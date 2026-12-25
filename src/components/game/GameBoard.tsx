@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { MotionConfig } from "motion/react";
+import { motion, MotionConfig } from "motion/react";
 import { useTranslations } from "next-intl";
 import type { ConnectionStatus, GameClient } from "@/lib/client/game-client";
 import { errorMessage } from "@/i18n/errors";
@@ -14,6 +14,12 @@ import { ActivityDrawer } from "./ActivityDrawer";
 import { CenterPiles } from "./CenterPiles";
 import { ConnectionBanner } from "./ConnectionBanner";
 import { CardFlightsLayer, useCardFlights } from "./CardFlights";
+import { DealFlightsLayer } from "./DealFlights";
+import { useDealAnimation } from "./use-deal-animation";
+import { dealDisplayView } from "./deal-schedule";
+import { useDiscardImpactBump } from "./use-discard-bump";
+import { useOpponentGridHolds } from "./use-opponent-grid-holds";
+import { useOwnGridHolds, type OwnGridLandingProbe } from "./use-own-grid-holds";
 import {
   captureFlightSources,
   withFocusRect,
@@ -26,7 +32,7 @@ import { GameHeader } from "./GameHeader";
 import { GameMenu } from "./GameMenu";
 import { MatchBanner } from "./MatchBanner";
 import { OpponentRail } from "./OpponentRail";
-import { PlayerGrid } from "./PlayerGrid";
+import { GridLandingProbe, PlayerGrid } from "./PlayerGrid";
 import { ResultsScreen } from "./ResultsScreen";
 import { StatusStrip } from "./StatusStrip";
 import { ANNOUNCEMENT_TOTAL_MS, TableAnnouncement } from "./TableAnnouncement";
@@ -66,6 +72,8 @@ interface GameBoardProps {
   lobby: LobbyView | null;
   /** Practice tables have no room code — the caption reads "Practice table". */
   practice?: boolean;
+  /** Monotonic counter bumped by RoomView on every `gameStarted` event. */
+  dealSignal: number;
   onLeave: () => void;
 }
 
@@ -88,6 +96,7 @@ export function GameBoard({
   settingsLabel,
   lobby,
   practice = false,
+  dealSignal,
   onLeave,
 }: GameBoardProps) {
   const [status, setStatus] = useState<ConnectionStatus>("connecting");
@@ -119,6 +128,31 @@ export function GameBoard({
     viewRef.current = view;
   });
 
+  // Deal-at-start (Phase 8, Step 6): only starts on a `gameStarted` signal;
+  // a reload or mid-game resume never bumps it, so the final layout renders
+  // instantly in those cases.
+  const deal = useDealAnimation({ view, trigger: dealSignal });
+  const dealActive =
+    deal.active && deal.schedule !== null && deal.snapshot !== null;
+  const dealSnapshot = dealActive ? deal.snapshot : null;
+  const dealSchedule = dealActive ? deal.schedule : null;
+  const dealView =
+    dealActive && deal.schedule && deal.snapshot
+      ? dealDisplayView(view, deal.schedule, deal.snapshot)
+      : view;
+  const dealUi: DealUi | null =
+    dealActive && dealSchedule && dealSnapshot
+      ? {
+          pendingSelfSlots: dealSnapshot.pendingSelfSlots,
+          totals: dealSchedule.cardCounts,
+          reduced: dealSchedule.reduced,
+          fadeMs: dealSchedule.fadeMs,
+          shuffleActive:
+            !dealSchedule.reduced && dealSnapshot.phase === "intro",
+          shuffleMs: dealSchedule.introMs,
+        }
+      : null;
+
   /* ------------------------------------------------------------ */
   /* card flights (Phase 8, Step 2)                               */
   /* ------------------------------------------------------------ */
@@ -127,11 +161,39 @@ export function GameBoard({
   // the view update that removes/replaces those DOM nodes; the flight hook
   // resolves destination anchors after the accompanying view commits.
   const flightSourcesRef = useRef<FlightSources | null>(null);
-  const { flights, landings, dismiss: dismissFlight } = useCardFlights(
+  const { flights, impacts, land, landings } = useCardFlights(
     client,
     view.youId,
     flightSourcesRef,
   );
+  // Step 3–5 own-hand holds: reserve the burned slot through the whole
+  // correct-guess impact (gap close after the effect), keep the layout spec
+  // at the pre-burn count while it is reserved, and withhold appended
+  // penalty cards from the hand/layout until their flights land.
+  const {
+    displayedGrid: ownGrid,
+    layoutCount: ownLayoutCount,
+    gapSlot: gapOwnSlot,
+    hiddenSlots: hiddenOwnSlots,
+    landingProbes: ownLandingProbes,
+  } = useOwnGridHolds({
+    grid: view.myGrid,
+    phase: view.phase,
+    impacts,
+    youId: view.youId,
+    landingOwnSlots: landings.ownSlots,
+    incomingNewSlotFlights:
+      landings.newSlotFlightsByPlayer.get(view.youId) ?? 0,
+  });
+  // Opponent penalty increases are withheld the same way until their flight
+  // lands, so the fan/seat count never jumps ahead of the card.
+  const opponentDisplayedCounts = useOpponentGridHolds({
+    players: view.players,
+    phase: view.phase,
+    youId: view.youId,
+    incomingNewSlotFlightsByPlayer: landings.newSlotFlightsByPlayer,
+  });
+  const bumpDiscard = useDiscardImpactBump(impacts);
   const captureSources = useCallback(
     (selectedIndex: number | null) => {
       flightSourcesRef.current = captureFlightSources(
@@ -217,7 +279,10 @@ export function GameBoard({
   // still moving to focus, or while any card flight is active or queued —
   // the next operation waits until the animation queue has drained.
   const locked =
-    ownPending || (focusMode && pendingDrawView !== null) || landings.busy;
+    ownPending ||
+    (focusMode && pendingDrawView !== null) ||
+    landings.busy ||
+    dealActive;
 
   // Swap/Discard live here (not in the keyed GameSurface) because the focus
   // stage stays mounted across the surface's step remount. Same server
@@ -374,8 +439,9 @@ export function GameBoard({
   // Game over takes priority over any lingering event announcement so it
   // appears on every finish (including rematches).
   const stepAnnouncement = tableAnnouncementFor(view);
-  const announcement =
-    view.phase === "over"
+  const announcement = dealActive
+    ? null
+    : view.phase === "over"
       ? stepAnnouncement
         ? {
             key: `over-${stepKey}`,
@@ -479,7 +545,14 @@ export function GameBoard({
           onFocusRect={handleFocusRect}
         />
       ) : null}
-      <CardFlightsLayer flights={flights} onDone={dismissFlight} />
+      <CardFlightsLayer flights={flights} impacts={impacts} onLand={land} />
+      {dealActive && dealSchedule && dealSnapshot ? (
+        <DealFlightsLayer
+          schedule={dealSchedule}
+          snapshot={dealSnapshot}
+          youId={view.youId}
+        />
+      ) : null}
       {view.phase === "over" ? (
         <ResultsScreen
           view={view}
@@ -494,7 +567,7 @@ export function GameBoard({
         <GameSurface
           key={stepKey}
           client={client}
-          view={view}
+          view={dealView}
           now={now}
           menu={menuNode}
           feed={feed}
@@ -503,10 +576,20 @@ export function GameBoard({
           pendingView={pendingView}
           setPendingView={setPendingView}
           onDrawSent={() => setPendingDrawView(view)}
-          discardTop={shownDiscardTop}
-          suppressDiscardTop={hideShownDiscard}
-          popDrawPile={popDrawPile}
-          hiddenOwnSlots={landings.ownSlots}
+          discardTop={dealUi ? null : shownDiscardTop}
+          suppressDiscardTop={dealUi ? false : hideShownDiscard}
+          popDrawPile={dealUi ? false : popDrawPile}
+          bumpDiscard={bumpDiscard}
+          hiddenOwnSlots={hiddenOwnSlots}
+          gapOwnSlot={gapOwnSlot}
+          ownGrid={ownGrid}
+          ownLayoutCount={ownLayoutCount}
+          ownLandingProbes={ownLandingProbes}
+          opponentDisplayedCounts={
+            dealUi ? undefined : opponentDisplayedCounts
+          }
+          dealUi={dealUi}
+          dealRevealing={deal.revealing}
           onCaptureFlightSource={captureSources}
           onLeave={onLeave}
         />
@@ -518,6 +601,16 @@ export function GameBoard({
 /* ------------------------------------------------------------------ */
 /* the interactive surface                                             */
 /* ------------------------------------------------------------------ */
+
+/** Deal-at-start display overrides passed from GameBoard to the surface. */
+interface DealUi {
+  pendingSelfSlots: ReadonlySet<number>;
+  totals: Record<string, number>;
+  reduced: boolean;
+  fadeMs: number;
+  shuffleActive: boolean;
+  shuffleMs: number;
+}
 
 interface GameSurfaceProps {
   client: GameClient;
@@ -539,8 +632,24 @@ interface GameSurfaceProps {
   suppressDiscardTop: boolean;
   /** Replay the draw-pile pop (the draw count just changed). */
   popDrawPile: boolean;
-  /** Own grid slots whose incoming card is still flying in. */
+  /** Correct-burn impact: tiny discard-top bump. */
+  bumpDiscard: boolean;
+  /** Own grid slots whose incoming swapped card is still flying in. */
   hiddenOwnSlots: ReadonlySet<number>;
+  /** Former slot index reserved while the burned-card gap stays open. */
+  gapOwnSlot: number | null;
+  /** Own grid to render (withheld penalty cards are omitted until landing). */
+  ownGrid: GameView["myGrid"];
+  /** Layout count (own cards + reserved gap) used for the grid spec. */
+  ownLayoutCount: number;
+  /** Future-slot probes for withheld penalty cards awaiting their flights. */
+  ownLandingProbes: readonly OwnGridLandingProbe[];
+  /** Opponent counts with pending penalty cards withheld until landing. */
+  opponentDisplayedCounts?: Readonly<Record<string, number>>;
+  /** Deal-at-start display state (null outside the intro deal). */
+  dealUi: DealUi | null;
+  /** Short post-deal fade-in for the timer / turn indicator. */
+  dealRevealing: boolean;
   /** Snapshot the clicked/selected hand slot as a flight source. */
   onCaptureFlightSource: (selectedIndex: number | null) => void;
   onLeave: () => void;
@@ -560,7 +669,15 @@ function GameSurface({
   discardTop,
   suppressDiscardTop,
   popDrawPile,
+  bumpDiscard,
   hiddenOwnSlots,
+  gapOwnSlot,
+  ownGrid,
+  ownLayoutCount,
+  ownLandingProbes,
+  opponentDisplayedCounts,
+  dealUi,
+  dealRevealing,
   onCaptureFlightSource,
   onLeave,
 }: GameSurfaceProps) {
@@ -576,7 +693,6 @@ function GameSurface({
     null,
   );
   const wrongId = useRef(0);
-  const [enterIndex, setEnterIndex] = useState<number | null>(null);
 
   // The viewer's own wrong burn briefly shakes/rings the tapped slot. This is
   // animation-only feedback; the authoritative copy comes from the view.
@@ -598,23 +714,6 @@ function GameSurface({
     const timer = setTimeout(() => setWrongSlot(null), 450);
     return () => clearTimeout(timer);
   }, [wrongSlot]);
-
-  // A grid only grows through a penalty card (a swap keeps its length), so
-  // length growth identifies the new slot. Purely visual — the penalty was
-  // already applied by the server; the drop-in plays immediately.
-  const prevGridLength = useRef<number | null>(null);
-  useEffect(() => {
-    const previous = prevGridLength.current;
-    prevGridLength.current = view.myGrid.length;
-    if (previous === null || view.myGrid.length <= previous) return;
-    setEnterIndex(view.myGrid.length - 1);
-  }, [view.myGrid.length]);
-
-  useEffect(() => {
-    if (enterIndex === null) return;
-    const timer = setTimeout(() => setEnterIndex(null), 520);
-    return () => clearTimeout(timer);
-  }, [enterIndex]);
 
   const send = client.send.bind(client);
   const mine = view.turnPlayerId === view.youId && view.phase === "playing";
@@ -720,11 +819,16 @@ function GameSurface({
   const desktop = useIsDesktop();
   const shortScreen = useIsShortScreen();
   const compact = !desktop && shortScreen;
-  const ownSpec = desktop
-    ? desktopOwnGridSpec(view.myGrid.length)
-    : compact
-      ? compactMobileOwnGridSpec(view.myGrid.length)
-      : mobileOwnGridSpec(view.myGrid.length);
+  const ownSpecForCount = (count: number) =>
+    desktop
+      ? desktopOwnGridSpec(count)
+      : compact
+        ? compactMobileOwnGridSpec(count)
+        : mobileOwnGridSpec(count);
+  // The layout count includes a reserved correct-burn gap placeholder, so
+  // the columns/card size never change mid-effect (or mid-penalty flight).
+  const ownSpec = ownSpecForCount(ownLayoutCount);
+  const ownGap = desktop ? 12 : compact ? 6 : 8;
 
   // The design re-hides a peek after ~3 s (client-side only). The server
   // reveal lasts 8 s (plan A5); `isRevealDisplayed` shows the face for the
@@ -801,9 +905,10 @@ function GameSurface({
 
   const matchFeedback = matchFeedbackFor(view);
   const baseOwnCardsHint = ownCardsHint(view, mine, queenResolver);
-  const ownCardsCaption =
-    ownPending &&
-    (view.stepKind === "matchWindow" || view.stepKind === "awaitChoice")
+  const ownCardsCaption = dealUi
+    ? null
+    : ownPending &&
+        (view.stepKind === "matchWindow" || view.stepKind === "awaitChoice")
       ? ({ key: "Game.board.checking" } as const)
       : baseOwnCardsHint;
   const ownActionVerb =
@@ -825,13 +930,20 @@ function GameSurface({
             now={now}
             focusMode={focusMode}
             menu={menu}
+            dealing={dealUi !== null}
+            revealing={dealRevealing}
           />
 
           {/* Focus mode dims/blurs the table behind the scrim; these regions
               become inert so neither pointer nor keyboard can reach them. */}
-          <div
+          <motion.div
             className="mt-2 shrink-0 md:mt-4"
             inert={focusMode ? true : undefined}
+            initial={dealUi?.reduced ? { opacity: 0 } : false}
+            animate={{ opacity: 1 }}
+            transition={{
+              duration: dealUi?.reduced ? dealUi.fadeMs / 1000 : 0,
+            }}
           >
             <OpponentRail
               view={view}
@@ -841,8 +953,11 @@ function GameSurface({
               pickingQueenTargets={queenResolver}
               queenPicks={queenPicks}
               onPickOpponent={onPickOpponent}
+              dealTotals={dealUi?.totals}
+              revealing={dealRevealing}
+              displayedCounts={opponentDisplayedCounts}
             />
-          </div>
+          </motion.div>
 
           <div
             className="mt-2 flex min-h-0 flex-1 items-center justify-center md:mt-4"
@@ -857,6 +972,9 @@ function GameSurface({
               discardTop={discardTop}
               suppressDiscardTop={suppressDiscardTop}
               popDrawPile={popDrawPile}
+              bumpDiscard={bumpDiscard}
+              shuffling={dealUi?.shuffleActive ?? false}
+              shuffleDurationMs={dealUi?.shuffleMs ?? 500}
             />
           </div>
 
@@ -864,7 +982,7 @@ function GameSurface({
               drawn card is focused, its stage owns the actions and the strip
               is hidden (nothing dimmed sits in the hand's place). */}
           <div className="mt-2 shrink-0" inert={focusMode ? true : undefined}>
-            {showBanner && view.matchWindow ? (
+            {dealUi ? null : showBanner && view.matchWindow ? (
               <MatchBanner
                 view={view}
                 now={now}
@@ -906,28 +1024,49 @@ function GameSurface({
                 </p>
               ) : null}
             </div>
-            <div
+            <motion.div
               data-own-hand
               className={cn(
-                "mt-1.5 flex justify-center md:mt-2.5",
-                view.myGrid.length > 20 && "max-h-[42dvh] overflow-y-auto",
+                "relative mt-1.5 flex justify-center md:mt-2.5",
+                ownLayoutCount > 20 && "max-h-[42dvh] overflow-y-auto",
               )}
+              initial={dealUi?.reduced ? { opacity: 0 } : false}
+              animate={{ opacity: 1 }}
+              transition={{
+                duration: dealUi?.reduced ? dealUi.fadeMs / 1000 : 0,
+              }}
             >
               <PlayerGrid
                 playerId={view.youId}
-                grid={view.myGrid}
+                grid={ownGrid}
                 size={ownSpec.size}
                 columns={ownSpec.columns}
                 slotStates={ownSlotStates}
                 faceSlots={faceSlots}
                 onSlotClick={onOwnSlot}
                 actionVerb={ownActionVerb}
-                gap={desktop ? 12 : compact ? 6 : 8}
-                enterIndex={enterIndex}
+                gap={ownGap}
                 wrongIndex={wrongSlot?.index ?? null}
                 hiddenSlots={hiddenOwnSlots}
+                gapSlot={gapOwnSlot}
+                pendingSlots={dealUi?.pendingSelfSlots}
               />
-            </div>
+              {ownLandingProbes.map((probe) => {
+                const probeSpec = ownSpecForCount(probe.layoutCount);
+                return (
+                  <GridLandingProbe
+                    key={probe.cardId}
+                    playerId={view.youId}
+                    count={probe.layoutCount}
+                    targetCell={probe.layoutCount - 1}
+                    landingIndex={probe.index}
+                    size={probeSpec.size}
+                    columns={probeSpec.columns}
+                    gap={ownGap}
+                  />
+                );
+              })}
+            </motion.div>
           </section>
         </main>
       </div>

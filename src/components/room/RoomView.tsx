@@ -74,6 +74,10 @@ export function RoomView({ code: rawCode, mode }: RoomViewProps) {
 
   const [lobby, setLobby] = useState<LobbyView | null>(client.getCachedLobby());
   const [view, setView] = useState<GameView | null>(client.getCachedView());
+  // Incremented on every `gameStarted` event. RoomView is mounted before the
+  // first deal (and across rematches), so it catches the event even when the
+  // fresh view mounts GameBoard only after the event has already fired.
+  const [dealSignal, setDealSignal] = useState(0);
   // Deadlines count down against the server's own timeline, so a skewed
   // device clock cannot distort a countdown (the approved `serverNow`). The
   // offset is captured when a view arrives — an event handler, the only
@@ -110,6 +114,9 @@ export function RoomView({ code: rawCode, mode }: RoomViewProps) {
       setSettingsError(errors),
     );
     const unsubscribeError = client.onError((err) => setError(errorMessage(err.code)));
+    const unsubscribeEvent = client.onEvent((event) => {
+      if (event.type === "gameStarted") setDealSignal((count) => count + 1);
+    });
 
     client.connect();
 
@@ -140,6 +147,7 @@ export function RoomView({ code: rawCode, mode }: RoomViewProps) {
       unsubscribeView();
       unsubscribeSettings();
       unsubscribeError();
+      unsubscribeEvent();
     };
   }, [client, code, localDev, practice]);
 
@@ -221,6 +229,7 @@ export function RoomView({ code: rawCode, mode }: RoomViewProps) {
         lobby={lobby}
         practice={practice}
         settingsLabel={settingsLabel}
+        dealSignal={dealSignal}
         onLeave={onLeave}
       />
     );

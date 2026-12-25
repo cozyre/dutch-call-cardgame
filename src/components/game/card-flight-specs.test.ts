@@ -158,21 +158,23 @@ describe("card flight specs (Step 2)", () => {
       to: discard,
       face: null,
       arc: true,
+      effect: "correct",
     });
   });
 
-  it("throws a penalty card from the draw pile to the penalized seat", () => {
+  it("throws a penalty card from the draw pile to the penalized player's new slot", () => {
     expect(
       flightSpecsForEvent({ type: "penaltyAdded", playerId: "p1" }, "you"),
     ).toEqual([
       {
         key: "penalty",
         from: draw,
-        to: { kind: "seat", playerId: "p1" },
+        to: { kind: "newSlot", playerId: "p1" },
         face: null,
         actorId: "p1",
         delayMs: 0,
         arc: true,
+        effect: "penalty",
       },
     ]);
   });

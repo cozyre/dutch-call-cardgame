@@ -270,6 +270,43 @@ describe("a full game over sockets", () => {
 });
 
 describe("rematching over sockets", () => {
+  it("emits gameStarted before the first playing view on start and rematch", async () => {
+    const bots = await threeBots();
+    await seatThree(bots);
+
+    const indexOfStarted = (bot: Bot): number =>
+      bot.raw.findIndex((payload) => {
+        const record = payload as { event?: { type?: string } };
+        return record.event?.type === "gameStarted";
+      });
+    const indexOfPlayingView = (bot: Bot): number =>
+      bot.raw.findIndex((payload) => {
+        const record = payload as { view?: { phase?: string } };
+        return record.view?.phase === "playing";
+      });
+
+    for (const bot of bots) bot.resetRaw();
+    bots[0].act({ type: "startGame" });
+    for (const bot of bots) {
+      await bot.waitFor(() => bot.view?.phase === "playing");
+    }
+    for (const bot of bots) {
+      expect(indexOfStarted(bot)).toBeGreaterThanOrEqual(0);
+      expect(indexOfPlayingView(bot)).toBeGreaterThan(indexOfStarted(bot));
+    }
+
+    await drive(() => bots[0].view?.phase === "over");
+    for (const bot of bots) bot.resetRaw();
+    await bots[0].rematch();
+    for (const bot of bots) {
+      await bot.waitFor(() => bot.view?.phase === "playing");
+      expect(indexOfStarted(bot)).toBeGreaterThanOrEqual(0);
+      expect(indexOfPlayingView(bot)).toBeGreaterThan(indexOfStarted(bot));
+    }
+
+    for (const bot of bots) bot.close();
+  });
+
   it("deals the next game for the same seats straight after the results", async () => {
     const bots = await threeBots();
     const code = await seatThree(bots);

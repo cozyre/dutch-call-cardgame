@@ -8,6 +8,7 @@ import { CardBack } from "./CardBack";
 import { CardFace } from "./CardFace";
 import {
   CARD_FLIP_TRANSITION,
+  CARD_LAYOUT_TRANSITION,
   CARD_LIFT_SPRING,
   CARD_RATIO,
 } from "./card-motion";
@@ -48,6 +49,8 @@ interface CardBaseProps {
    * Without it a card mounts with no flip and shows its current face.
    */
   flipOnMount?: boolean;
+  /** Seconds to wait before a `flipOnMount` reveal starts (hero fan). */
+  flipDelay?: number;
   className?: string;
   /** Extra content rendered inside the interactive hit area (rare). */
   children?: ReactNode;
@@ -94,6 +97,7 @@ export function Card(props: CardProps) {
     lifted = false,
     liftDistance = 12,
     flipOnMount = false,
+    flipDelay = 0,
     className,
     children,
   } = props;
@@ -107,7 +111,11 @@ export function Card(props: CardProps) {
       className="relative h-full w-full [transform-style:preserve-3d]"
       initial={flipOnMount && faceUp ? { rotateY: 0 } : false}
       animate={{ rotateY: faceUp ? 180 : 0 }}
-      transition={CARD_FLIP_TRANSITION}
+      transition={
+        flipDelay > 0
+          ? { ...CARD_FLIP_TRANSITION, delay: flipDelay }
+          : CARD_FLIP_TRANSITION
+      }
     >
       <div className="absolute inset-0 [backface-visibility:hidden]">
         <CardBack fluid />
@@ -128,7 +136,10 @@ export function Card(props: CardProps) {
       data-card-face={faceUp ? "up" : "down"}
       initial={false}
       animate={{ y: lifted ? -liftDistance : 0 }}
-      transition={CARD_LIFT_SPRING}
+      transition={{
+        y: CARD_LIFT_SPRING,
+        layout: CARD_LAYOUT_TRANSITION,
+      }}
       className={cn("relative block shrink-0 rounded-card", className)}
       style={{ width, height }}
     >

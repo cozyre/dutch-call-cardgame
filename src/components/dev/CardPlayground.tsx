@@ -1,12 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MotionConfig } from "motion/react";
+import { motion, MotionConfig } from "motion/react";
 import { useTranslations } from "next-intl";
 import { Card } from "@/components/card/Card";
 import { CenterPiles } from "@/components/game/CenterPiles";
 import { ChipButton } from "@/components/game/ChipButton";
 import { CardFlightsLayer, useCardFlights } from "@/components/game/CardFlights";
+import { DealFlightsLayer } from "@/components/game/DealFlights";
+import { dealDisplayView } from "@/components/game/deal-schedule";
+import { useDealAnimation } from "@/components/game/use-deal-animation";
 import {
   captureFlightSources,
   withFocusRect,
@@ -14,7 +17,9 @@ import {
 } from "@/components/game/card-flight-dom";
 import type { FlightRect } from "@/components/game/card-flight-specs";
 import { DrawnCardFocus } from "@/components/game/DrawnCardFocus";
-import { PlayerGrid } from "@/components/game/PlayerGrid";
+import { GridLandingProbe, PlayerGrid } from "@/components/game/PlayerGrid";
+import { useDiscardImpactBump } from "@/components/game/use-discard-bump";
+import { useOwnGridHolds } from "@/components/game/use-own-grid-holds";
 import {
   compactMobileOwnGridSpec,
   desktopOwnGridSpec,
@@ -43,7 +48,13 @@ import { useMessageFormatter } from "@/i18n/use-message";
  *  - Step 1: "Draw & focus" (draw flight, flip, grow, dim/blur, tilt,
  *    hand selection lift, Swap / Discard, 30 s timeout).
  *  - Step 2 adds: Discard, Swap, opponent discard/swap flights.
- *  - Step 3 adds: correct burn + gap close.
+ *  - Steps 3–4 add: Correct burn (green trail, expanding wave/glow,
+ *    discard bump) + hand gap close (gap holds through the whole impact,
+ *    then slides shut).
+ *  - Step 5 adds: Penalty draw (red trail, new hand slot, red pulse glow).
+ *  - Step 6 adds: Replay deal (draw-pile shuffle intro, staggered face-down
+ *    deal to every seat from a full deck count, pause then unlock) plus a
+ *    0.25× slow-motion toggle for every lab animation.
  *
  * Available in production too (the team tests preview deploys on devices);
  * it holds no game state and is marked noindex by the page metadata.
@@ -93,7 +104,9 @@ function mockView(input: {
   return {
     youId: "you",
     phase: "playing",
-    stepKind: focused ? "awaitChoice" : "turnStart",
+    // The non-focused lab table mirrors a freshly dealt table (setupPeek) so
+    // the Replay deal trigger can drive the same schedule hook as the board.
+    stepKind: focused ? "awaitChoice" : "setupPeek",
     turnPlayerId: "you",
     deadlineAt: focused ? input.deadlineAt : null,
     drawPileCount: input.drawCount,
@@ -159,6 +172,7 @@ const OPPONENTS = [
   { id: "jo", name: "Jo" },
   { id: "sam", name: "Sam" },
 ];
+const MOCK_OPPONENT_CARDS = 6;
 
 export function CardPlayground() {
   const t = useTranslations("Dev.cards");
@@ -175,15 +189,23 @@ export function CardPlayground() {
   // Lock hand selection while the draw flight is still playing.
   const [entering, setEntering] = useState(false);
   const [lastAction, setLastAction] = useState<UiMessage | null>(null);
+  const [resetNonce, setResetNonce] = useState(0);
+  // Step 6: Replay deal trigger (monotonic, consumed by useDealAnimation) and
+  // the 0.25× slow-motion toggle (4× time scale, applies to the next gesture).
+  const [dealTrigger, setDealTrigger] = useState(0);
+  const [slowMotion, setSlowMotion] = useState(false);
+  const timeScale = slowMotion ? 4 : 1;
   const oppSeq = useRef(0);
+  const penaltySeq = useRef(0);
 
   // The lab feeds card events to the same Motion flight layer as the real
   // board (there is no GameClient here; events are pushed from the buttons).
   const flightSourcesRef = useRef<FlightSources | null>(null);
-  const { flights, landings, dismiss, pushEvent } = useCardFlights(
+  const { flights, impacts, land, landings, pushEvent } = useCardFlights(
     null,
     "you",
     flightSourcesRef,
+    timeScale,
   );
   const captureSources = (selectedIndex: number | null) => {
     flightSourcesRef.current = captureFlightSources("you", selectedIndex);
@@ -198,7 +220,7 @@ export function CardPlayground() {
   const shortScreen = useIsShortScreen();
   const compact = !desktop && shortScreen;
 
-  const view = mockView({
+  const baseView = mockView({
     hand,
     drawn,
     selectedIndex,
@@ -207,17 +229,52 @@ export function CardPlayground() {
     drawCount,
     deadlineAt,
   });
+  const deal = useDealAnimation({
+    view: baseView,
+    trigger: dealTrigger,
+    timeScale,
+  });
+  const dealSchedule = deal.active ? deal.schedule : null;
+  const dealSnapshot = deal.active ? deal.snapshot : null;
+  const dealActive =
+    dealSchedule !== null && dealSnapshot !== null;
+  const view =
+    dealActive && dealSchedule && dealSnapshot
+      ? dealDisplayView(baseView, dealSchedule, dealSnapshot)
+      : baseView;
+  const reducedDealFadeMs =
+    dealActive && dealSchedule?.reduced ? dealSchedule.fadeMs : 0;
+  const {
+    displayedGrid: ownGrid,
+    layoutCount: ownLayoutCount,
+    gapSlot,
+    hiddenSlots,
+    landingProbes,
+  } = useOwnGridHolds({
+    grid: baseView.myGrid,
+    phase: "playing",
+    impacts,
+    youId: "you",
+    landingOwnSlots: landings.ownSlots,
+    incomingNewSlotFlights:
+      landings.newSlotFlightsByPlayer.get("you") ?? 0,
+    resetKey: resetNonce,
+  });
+  const bumpDiscard = useDiscardImpactBump(impacts);
   const lastActionText = lastAction ? format(lastAction) : "";
   const liveLastAction = useLiveText(
     lastAction ? messageId(lastAction) : "none",
     lastActionText,
   );
 
-  const ownSpec = desktop
-    ? desktopOwnGridSpec(hand.length)
-    : compact
-      ? compactMobileOwnGridSpec(hand.length)
-      : mobileOwnGridSpec(hand.length);
+  const ownSpecForCount = (count: number) =>
+    desktop
+      ? desktopOwnGridSpec(count)
+      : compact
+        ? compactMobileOwnGridSpec(count)
+        : mobileOwnGridSpec(count);
+  const ownSpec = ownSpecForCount(ownLayoutCount);
+  const ownGap = desktop ? 12 : compact ? 6 : 8;
 
   const remaining =
     deadlineAt !== null && focused
@@ -260,7 +317,7 @@ export function CardPlayground() {
   );
 
   const onDraw = () => {
-    if (focused || entering || landings.busy || drawCount <= 0) return;
+    if (dealActive || focused || entering || landings.busy || drawCount <= 0) return;
     const nextSeq = drawSeq + 1;
     const pool = DRAWN_POOL[drawSeq % DRAWN_POOL.length]!;
     setDrawSeq(nextSeq);
@@ -273,13 +330,19 @@ export function CardPlayground() {
   };
 
   const onDiscard = () => {
-    if (!drawn || landings.busy) return;
+    if (dealActive || !drawn || landings.busy) return;
     captureSources(selectedIndex);
     discardCard(drawn, false);
   };
 
   const onSwap = () => {
-    if (!drawn || selectedIndex === null || !hand[selectedIndex] || landings.busy) {
+    if (
+      dealActive ||
+      !drawn ||
+      selectedIndex === null ||
+      !hand[selectedIndex] ||
+      landings.busy
+    ) {
       return;
     }
     const slot = selectedIndex;
@@ -313,7 +376,7 @@ export function CardPlayground() {
   };
 
   const onOpponentDiscard = () => {
-    if (landings.busy) return;
+    if (dealActive || landings.busy) return;
     oppSeq.current += 1;
     const card: MockCard = {
       cardId: `klab-opp-discard-${oppSeq.current}`,
@@ -334,7 +397,7 @@ export function CardPlayground() {
   };
 
   const onOpponentSwap = () => {
-    if (landings.busy) return;
+    if (dealActive || landings.busy) return;
     oppSeq.current += 1;
     const card: MockCard = {
       cardId: `klab-opp-swap-${oppSeq.current}`,
@@ -352,6 +415,44 @@ export function CardPlayground() {
     setDiscardTop(card);
     setDiscardCount((count) => count + 1);
     setLastAction({ key: "Dev.cards.lastOpponentSwap" });
+  };
+
+  const onCorrectBurn = () => {
+    if (dealActive || focused || landings.busy || hand.length === 0) return;
+    const burnIndex = Math.min(1, hand.length - 1);
+    const card = hand[burnIndex];
+    if (!card) return;
+    captureSources(burnIndex);
+    pushEvent({
+      type: "burned",
+      playerId: "you",
+      rank: card.rank,
+      correct: true,
+      cardIndex: burnIndex,
+      penalty: false,
+    });
+    setHand((cards) => cards.filter((_, index) => index !== burnIndex));
+    setDiscardTop(card);
+    setDiscardCount((count) => count + 1);
+    setLastAction({
+      key: "Dev.cards.lastCorrectBurn",
+      values: { slot: burnIndex + 1 },
+    });
+  };
+
+  const onPenaltyDraw = () => {
+    if (dealActive || focused || landings.busy || drawCount <= 0) return;
+    penaltySeq.current += 1;
+    const penalty: MockCard = {
+      cardId: `klab-penalty-${penaltySeq.current}`,
+      rank: "5",
+      suit: "D",
+      value: 5,
+    };
+    pushEvent({ type: "penaltyAdded", playerId: "you" });
+    setHand((cards) => [...cards, penalty]);
+    setDrawCount((count) => Math.max(0, count - 1));
+    setLastAction({ key: "Dev.cards.lastPenaltyDraw" });
   };
 
   // Mock server timeout: when the 30 s window runs out the focused card is
@@ -377,6 +478,16 @@ export function CardPlayground() {
     setDeadlineAt(null);
     setEntering(false);
     setLastAction(null);
+    setResetNonce((value) => value + 1);
+  };
+
+  const onReplayDeal = () => {
+    if (dealActive || focused || landings.busy) return;
+    resetTable();
+    // A freshly dealt table starts with an empty discard pile.
+    setDiscardCount(0);
+    setLastAction({ key: "Dev.cards.lastDeal" });
+    setDealTrigger((value) => value + 1);
   };
 
   const slotStates: Record<number, "selectable" | "selected"> = {};
@@ -387,7 +498,7 @@ export function CardPlayground() {
   }
 
   const onSlotClick = (index: number) => {
-    if (!focused || entering || landings.busy) return;
+    if (dealActive || !focused || entering || landings.busy) return;
     setSelectedIndex((current) => (current === index ? null : index));
   };
 
@@ -408,7 +519,7 @@ export function CardPlayground() {
           <ChipButton
             variant="primary"
             onClick={onDraw}
-            disabled={focused || drawCount <= 0 || landings.busy}
+            disabled={dealActive || focused || drawCount <= 0 || landings.busy}
             data-testid="draw-focus"
           >
             {t("drawFocus")}
@@ -416,7 +527,7 @@ export function CardPlayground() {
           <ChipButton
             variant="secondary"
             onClick={onOpponentDiscard}
-            disabled={focused || landings.busy}
+            disabled={dealActive || focused || landings.busy}
             data-testid="opponent-discard"
           >
             {t("opponentDiscard")}
@@ -424,15 +535,49 @@ export function CardPlayground() {
           <ChipButton
             variant="secondary"
             onClick={onOpponentSwap}
-            disabled={focused || landings.busy}
+            disabled={dealActive || focused || landings.busy}
             data-testid="opponent-swap"
           >
             {t("opponentSwap")}
           </ChipButton>
           <ChipButton
             variant="secondary"
+            onClick={onCorrectBurn}
+            disabled={
+              dealActive || focused || landings.busy || hand.length === 0
+            }
+            data-testid="correct-burn"
+          >
+            {t("correctBurn")}
+          </ChipButton>
+          <ChipButton
+            variant="secondary"
+            onClick={onPenaltyDraw}
+            disabled={dealActive || focused || landings.busy || drawCount <= 0}
+            data-testid="penalty-draw"
+          >
+            {t("penaltyDraw")}
+          </ChipButton>
+          <ChipButton
+            variant="accent"
+            onClick={onReplayDeal}
+            disabled={dealActive || focused || landings.busy}
+            data-testid="replay-deal"
+          >
+            {t("replayDeal")}
+          </ChipButton>
+          <ChipButton
+            variant={slowMotion ? "accent" : "secondary"}
+            aria-pressed={slowMotion}
+            onClick={() => setSlowMotion((value) => !value)}
+            data-testid="slow-motion"
+          >
+            {t("slowMotion")}
+          </ChipButton>
+          <ChipButton
+            variant="secondary"
             onClick={resetTable}
-            disabled={focused || landings.busy}
+            disabled={dealActive || focused || landings.busy}
           >
             {t("reset")}
           </ChipButton>
@@ -460,6 +605,7 @@ export function CardPlayground() {
               className={cn(
                 "order-2 flex min-w-0 flex-1 justify-center px-1 text-center md:order-3",
                 focused && remaining !== null && "relative z-40",
+                deal.revealing && "animate-deal-reveal motion-reduce:animate-none",
               )}
             >
               {focused && remaining !== null ? (
@@ -483,8 +629,17 @@ export function CardPlayground() {
                   </h1>
                 </div>
               ) : (
-                <h1 className="truncate text-label font-semibold text-oranje md:text-h2">
-                  {format({ key: "Dev.cards.tapDraw" })}
+                <h1
+                  className={cn(
+                    "truncate text-label font-semibold md:text-h2",
+                    dealActive ? "text-glaze" : "text-oranje",
+                  )}
+                >
+                  {format(
+                    dealActive
+                      ? { key: "Game.headline.dealing" }
+                      : { key: "Dev.cards.tapDraw" },
+                  )}
                 </h1>
               )}
             </div>
@@ -498,46 +653,73 @@ export function CardPlayground() {
             />
           </header>
 
-          {/* Mock opponents — decorative, mirrors the real rail's footprint. */}
-          <div
+          {/* Mock opponents — decorative, mirrors the real rail's footprint.
+              During the replay deal, undealt slots show faint outlines and
+              each landed card bumps the "N cards" count. */}
+          <motion.div
             aria-hidden="true"
             className="mt-2 grid shrink-0 grid-cols-3 gap-1.5 md:mt-4 md:gap-3"
+            initial={reducedDealFadeMs > 0 ? { opacity: 0 } : false}
+            animate={{ opacity: 1 }}
+            transition={{ duration: reducedDealFadeMs / 1000 }}
           >
-            {OPPONENTS.map((player, seat) => (
-              <div
-                key={player.id}
-                data-seat-player={player.id}
-                className="flex min-w-0 flex-col items-center rounded-panel bg-raised px-1 py-1.5 text-center md:items-start md:p-2.5"
-              >
-                <span className="flex h-7 w-7 items-center justify-center rounded-pill bg-delft text-caption font-semibold text-tile md:h-9 md:w-9">
-                  {player.name.charAt(0)}
-                </span>
-                <p className="mt-1 w-full truncate text-caption font-medium text-tile">
-                  {player.name}
-                </p>
-                <p className="hidden w-full truncate text-caption text-glaze md:block">
-                  {format({ key: "Game.seat.cards", values: { count: 6 } })}
-                </p>
-                <div className="mt-2 hidden md:flex">
-                  {Array.from({ length: 5 }, (_, index) => (
-                    <div
-                      key={index}
-                      data-card-player={player.id}
-                      data-card-index={index}
-                      className="shrink-0"
-                      style={{ marginLeft: index === 0 ? 0 : -22 }}
-                    >
-                      <Card
-                        cardId={`klab-opp-${seat}-${index}`}
-                        face={null}
-                        width={44}
-                      />
-                    </div>
-                  ))}
+            {OPPONENTS.map((player, seat) => {
+              const count =
+                dealActive && dealSnapshot
+                  ? (dealSnapshot.landedByPlayer[player.id] ?? 0)
+                  : MOCK_OPPONENT_CARDS;
+              return (
+                <div
+                  key={player.id}
+                  data-seat-player={player.id}
+                  className="flex min-w-0 flex-col items-center rounded-panel bg-raised px-1 py-1.5 text-center md:items-start md:p-2.5"
+                >
+                  <span className="flex h-7 w-7 items-center justify-center rounded-pill bg-delft text-caption font-semibold text-tile md:h-9 md:w-9">
+                    {player.name.charAt(0)}
+                  </span>
+                  <p className="mt-1 w-full truncate text-caption font-medium text-tile">
+                    {player.name}
+                  </p>
+                  <p
+                    key={dealActive ? `count-${count}` : "count"}
+                    className={cn(
+                      "w-full truncate text-[10px] leading-4 text-glaze md:text-caption",
+                      dealActive && "animate-pile-pop motion-reduce:animate-none",
+                    )}
+                  >
+                    {format({ key: "Game.seat.cards", values: { count } })}
+                  </p>
+                  <div className="mt-2 hidden md:flex">
+                    {Array.from({ length: MOCK_OPPONENT_CARDS }, (_, index) => {
+                      const landed = !dealActive || index < count;
+                      return (
+                        <div
+                          key={index}
+                          data-card-player={player.id}
+                          data-card-index={index}
+                          className="shrink-0"
+                          style={{ marginLeft: index === 0 ? 0 : -22 }}
+                        >
+                          {landed ? (
+                            <Card
+                              cardId={`klab-opp-${seat}-${index}`}
+                              face={null}
+                              width={44}
+                            />
+                          ) : (
+                            <div
+                              data-card-placeholder
+                              className="h-[62px] w-11 rounded-card border border-dashed border-glaze/30 bg-tile/[0.04]"
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              );
+            })}
+          </motion.div>
 
           <div
             className="mt-2 flex min-h-0 flex-1 items-center justify-center md:mt-4"
@@ -547,9 +729,17 @@ export function CardPlayground() {
               view={view}
               desktop={desktop}
               compact={compact}
-              canDraw={!focused && drawCount > 0 && !landings.busy}
+              canDraw={!dealActive && !focused && drawCount > 0 && !landings.busy}
               onDraw={onDraw}
-              suppressDiscardTop={landings.discard}
+              suppressDiscardTop={dealActive ? false : landings.discard}
+              popDrawPile={!dealActive}
+              bumpDiscard={bumpDiscard && !dealActive}
+              shuffling={
+                dealActive && dealSchedule
+                  ? !dealSchedule.reduced && dealSnapshot?.phase === "intro"
+                  : false
+              }
+              shuffleDurationMs={dealSchedule?.introMs ?? 500}
             />
           </div>
 
@@ -565,31 +755,58 @@ export function CardPlayground() {
               <h2 className="text-label font-medium text-tile md:text-body md:font-normal">
                 {tBoard("yourCards")}
               </h2>
-              <p className="min-w-0 truncate text-caption text-glaze">
-                {focused
-                  ? selectedIndex !== null
-                    ? format({
-                        key: "Dev.cards.selectedHint",
-                        values: { index: selectedIndex + 1 },
-                      })
-                    : format({ key: "Dev.cards.swapHint" })
-                  : format({ key: "Dev.cards.tapDraw" })}
-              </p>
+              {dealActive ? null : (
+                <p className="min-w-0 truncate text-caption text-glaze">
+                  {focused
+                    ? selectedIndex !== null
+                      ? format({
+                          key: "Dev.cards.selectedHint",
+                          values: { index: selectedIndex + 1 },
+                        })
+                      : format({ key: "Dev.cards.swapHint" })
+                    : format({ key: "Dev.cards.tapDraw" })}
+                </p>
+              )}
             </div>
-            <div data-own-hand className="mt-1.5 flex justify-center md:mt-2.5">
+            <motion.div
+              data-own-hand
+              className="relative mt-1.5 flex justify-center md:mt-2.5"
+              initial={reducedDealFadeMs > 0 ? { opacity: 0 } : false}
+              animate={{ opacity: 1 }}
+              transition={{ duration: reducedDealFadeMs / 1000 }}
+            >
               <PlayerGrid
                 playerId="you"
-                grid={view.myGrid}
+                grid={ownGrid}
                 size={ownSpec.size}
                 columns={ownSpec.columns}
-                slotStates={slotStates}
+                slotStates={dealActive ? {} : slotStates}
                 faceSlots={new Set()}
                 onSlotClick={onSlotClick}
                 actionVerb={tBoard("verbs.select")}
-                gap={desktop ? 12 : compact ? 6 : 8}
-                hiddenSlots={landings.ownSlots}
+                gap={ownGap}
+                hiddenSlots={hiddenSlots}
+                gapSlot={gapSlot}
+                pendingSlots={
+                  dealActive ? dealSnapshot?.pendingSelfSlots : undefined
+                }
               />
-            </div>
+              {landingProbes.map((probe) => {
+                const probeSpec = ownSpecForCount(probe.layoutCount);
+                return (
+                  <GridLandingProbe
+                    key={probe.cardId}
+                    playerId="you"
+                    count={probe.layoutCount}
+                    targetCell={probe.layoutCount - 1}
+                    landingIndex={probe.index}
+                    size={probeSpec.size}
+                    columns={probeSpec.columns}
+                    gap={ownGap}
+                  />
+                );
+              })}
+            </motion.div>
           </section>
         </main>
 
@@ -612,7 +829,19 @@ export function CardPlayground() {
           />
         ) : null}
       </div>
-      <CardFlightsLayer flights={flights} onDone={dismiss} />
+      <CardFlightsLayer
+        flights={flights}
+        impacts={impacts}
+        onLand={land}
+        timeScale={timeScale}
+      />
+      {dealActive && dealSchedule && dealSnapshot ? (
+        <DealFlightsLayer
+          schedule={dealSchedule}
+          snapshot={dealSnapshot}
+          youId="you"
+        />
+      ) : null}
     </MotionConfig>
   );
 }

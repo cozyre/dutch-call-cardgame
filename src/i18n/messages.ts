@@ -202,6 +202,10 @@ interface MessageValueMap {
   "Dev.cards.drawFocus": undefined;
   "Dev.cards.opponentDiscard": undefined;
   "Dev.cards.opponentSwap": undefined;
+  "Dev.cards.correctBurn": undefined;
+  "Dev.cards.penaltyDraw": undefined;
+  "Dev.cards.replayDeal": undefined;
+  "Dev.cards.slowMotion": undefined;
   "Dev.cards.reset": undefined;
   "Dev.cards.timerAria": { seconds: number };
   "Dev.cards.chooseCard": undefined;
@@ -213,6 +217,9 @@ interface MessageValueMap {
   "Dev.cards.lastSwapped": { slot: number; rank: Rank; suit: Suit };
   "Dev.cards.lastOpponentDiscard": undefined;
   "Dev.cards.lastOpponentSwap": undefined;
+  "Dev.cards.lastCorrectBurn": { slot: number };
+  "Dev.cards.lastPenaltyDraw": undefined;
+  "Dev.cards.lastDeal": undefined;
 }
 
 export type MessageKey = keyof MessageValueMap;
