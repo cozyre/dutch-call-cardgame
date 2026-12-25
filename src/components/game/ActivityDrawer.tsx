@@ -49,8 +49,8 @@ export function ActivityList({
 
 /**
  * Desktop activity drawer: the larger-text event log (newest line `body`,
- * older rows `label`) that replaces the old fixed sidebar. Collapsed by
- * default with an unread count; the table stays the focus.
+ * older rows `label`). Collapsed by default with an unread count; the table
+ * stays the focus.
  */
 export function ActivityDrawer({ items }: { items: ToastItem[] }) {
   const t = useTranslations("Game.activity");

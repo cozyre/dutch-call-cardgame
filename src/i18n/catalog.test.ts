@@ -5,8 +5,6 @@ import id from "../../messages/id.json";
 import zh from "../../messages/zh.json";
 import { LOCALES, htmlLang, localeCookie, type AppLocale } from "./config";
 
-const CATALOGS: Record<AppLocale, unknown> = { en, id, zh };
-
 function flatten(value: unknown, prefix = ""): Record<string, string> {
   if (typeof value === "string") return { [prefix]: value };
   if (!value || typeof value !== "object") {

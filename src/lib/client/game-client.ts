@@ -5,8 +5,8 @@ import type { LobbyView } from "@/server/protocol";
 /**
  * The client contract the UI codes against (plan §9).
  *
- * The same interface is implemented by the real Socket.io transport and,
- * later, by the in-process dev client. Components only render views and
+ * The same interface is implemented by the Socket.io transport and the
+ * in-process local/practice client. Components only render views and
  * dispatch actions — no game rules live in the UI.
  */
 

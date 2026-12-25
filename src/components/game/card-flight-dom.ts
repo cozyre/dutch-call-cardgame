@@ -28,7 +28,7 @@ export function rectOfElement(element: Element | null): FlightRect | null {
   return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
 }
 
-function slotSelector(playerId: string, cardIndex: number): string {
+export function slotSelector(playerId: string, cardIndex: number): string {
   return `[data-card-player="${playerId}"][data-card-index="${cardIndex}"]`;
 }
 

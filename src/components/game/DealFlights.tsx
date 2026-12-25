@@ -12,6 +12,7 @@ import {
 import {
   centeredCardRect,
   rectOfElement,
+  slotSelector,
 } from "./card-flight-dom";
 import { flightGeometry, type FlightRect } from "./card-flight-specs";
 import type { DealCard, DealSchedule, DealSnapshot } from "./deal-schedule";
@@ -23,7 +24,7 @@ interface DealFlightsLayerProps {
 }
 
 /**
- * Deal-at-game-start flights (Phase 8, Step 6).
+ * Deal-at-game-start flights.
  *
  * A fixed, pointer-transparent overlay above the table (same z as the regular
  * flight layer; only one of them is active at a time). Each card starts at
@@ -60,7 +61,12 @@ interface DealRects {
   to: FlightRect;
 }
 
-function rectsReducer(_: DealRects | null, next: DealRects | null): DealRects | null {
+// `useReducer` keeps the post-layout DOM measurement commit out of
+// `react-hooks/set-state-in-effect` while still resolving synchronously.
+function rectsReducer(
+  _: DealRects | null,
+  next: DealRects | null,
+): DealRects | null {
   return next;
 }
 
@@ -151,9 +157,7 @@ const DealFlight = memo(function DealFlight({
 function resolveDealTarget(card: DealCard, youId: string): FlightRect | null {
   if (typeof document === "undefined") return null;
   const slot = rectOfElement(
-    document.querySelector(
-      `[data-card-player="${card.playerId}"][data-card-index="${card.cardIndex}"]`,
-    ),
+    document.querySelector(slotSelector(card.playerId, card.cardIndex)),
   );
   if (slot) return slot;
   if (card.playerId === youId) {

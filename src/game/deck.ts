@@ -4,8 +4,6 @@ import { RANK_ORDER, SUIT_ORDER } from "./values";
 
 export const CARDS_PER_DECK = 52;
 
-export { RANK_ORDER, SUIT_ORDER };
-
 /**
  * `deckCount` standard 52-card decks combined into one deck source.
  * Card ids are globally unique across decks: "d{deck}-{suit}-{rank}".

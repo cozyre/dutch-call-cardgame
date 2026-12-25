@@ -321,7 +321,7 @@
       "summary": "{suit}{rank}，{value} 分",
       "region": "抽到的牌",
       "instruction": "点按一张手牌选中它，然后交换——或弃掉抽到的牌。",
-      "swapWithCard": "与此牌交换",
+      "swapWithCard": "交换",
       "swap": "交换",
       "discard": "弃牌",
       "swapAriaSelected": "将抽到的牌与第 {index} 张牌交换",

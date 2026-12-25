@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
-import { Button } from "@/components/ui/Button";
 
 /** Localized 404 — rendered inside the root layout's provider. */
 export default async function NotFound() {

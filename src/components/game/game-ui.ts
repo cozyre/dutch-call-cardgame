@@ -4,7 +4,6 @@ import type {
   GameEvent,
   GameView,
   Rank,
-  Suit,
   Target,
 } from "@/game/types";
 import {
@@ -96,6 +95,24 @@ export function compactMobileOwnGridSpec(cardCount: number): GridSpec {
  */
 export function desktopOwnGridSpec(cardCount: number): GridSpec {
   return { size: "L", columns: clamp(cardCount, 1, 6) };
+}
+
+/** Picks the own-hand grid spec for the active viewport size class. */
+export function ownGridSpec(
+  cardCount: number,
+  desktop: boolean,
+  compact: boolean,
+): GridSpec {
+  return desktop
+    ? desktopOwnGridSpec(cardCount)
+    : compact
+      ? compactMobileOwnGridSpec(cardCount)
+      : mobileOwnGridSpec(cardCount);
+}
+
+/** Gap between own-hand cards (px) for the active viewport size class. */
+export function ownGridGap(desktop: boolean, compact: boolean): number {
+  return desktop ? 12 : compact ? 6 : 8;
 }
 
 /** Opponent grids always use S cards (AGENTS). */

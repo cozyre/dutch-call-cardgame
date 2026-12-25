@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { GameBoard } from "@/components/game/GameBoard";
@@ -171,11 +171,24 @@ export function RoomView({ code: rawCode, mode }: RoomViewProps) {
     }
   }
 
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
   function copy(text: string, kind: "code" | "link") {
-    void navigator.clipboard.writeText(text).then(() => {
-      setCopied(kind);
-      setTimeout(() => setCopied(null), 1500);
-    });
+    void navigator.clipboard
+      .writeText(text)
+      .then(() => {
+        setCopied(kind);
+        if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = setTimeout(() => setCopied(null), 1500);
+      })
+      .catch(() => {
+        setCopied(null);
+      });
   }
 
   function onLeave() {
@@ -214,7 +227,6 @@ export function RoomView({ code: rawCode, mode }: RoomViewProps) {
     sendSettings({ cardsPerPlayer: customCards, deckCount: decks, preset: "custom" });
   }
 
-  const preset = lobby?.settings.preset;
   const settingsLabel = lobby
     ? tSettings(`${lobby.settings.preset}.label`)
     : null;

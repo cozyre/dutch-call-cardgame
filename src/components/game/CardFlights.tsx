@@ -43,25 +43,25 @@ import { impactLifetimeMs, type CardImpact } from "./card-impact";
 import { ImpactOverlay } from "./CardImpacts";
 
 /**
- * Motion card flights (Phase 8, Steps 2–5).
+ * Motion card flights.
  *
  * A top-level, unclipped, pointer-transparent layer that replays server card
  * events as short Motion throws: discard / swap / burn / penalty / draw /
- * queen-swap flights (the old CSS ghost layer is gone). Each room event is
- * purely decorative — the view has already changed; source rects for the
- * viewer's own focus card or clicked slot come from a pre-action snapshot so
- * they survive the view update that removes them.
+ * queen-swap flights. Each room event is purely decorative — the view has
+ * already changed; source rects for the viewer's own focus card or clicked
+ * slot come from a pre-action snapshot so they survive the view update that
+ * removes them.
  *
  * Events are played one batch at a time: if several arrive together (a match
  * window where multiple players burn, chained swaps, fast bots), the later
  * batches wait until the active batch has landed so the table never shows a
  * swarm of cards flying at once.
  *
- * Step 4/5: a correct burn trails green and a penalty trails red (skipped for
- * reduced motion). Landing creates a `CardImpact` (expanding green wave +
- * glow for a correct burn; repeating red pulse glow for a penalty) that lives
- * briefly above the table without holding the flight queue, so the board can
- * reveal each landing card and close the hand gap after the full effect.
+ * A correct burn trails green and a penalty trails red (skipped for reduced
+ * motion). Landing creates a `CardImpact` (expanding green wave + glow for a
+ * correct burn; repeating red pulse glow for a penalty) that lives briefly
+ * above the table without holding the flight queue, so the board can reveal
+ * each landing card and close the hand gap after the full effect.
  *
  * The hook also reports which landing cards should stay hidden until their
  * ghost arrives (the discard top and the viewer's own swapped-in slots), how
@@ -116,6 +116,7 @@ export function useCardFlights(
       timers.current.delete(id);
     }
     retrying.current.delete(id);
+    landed.current.delete(id);
     dispatch({ type: "dismiss", id });
   }, []);
 

@@ -38,16 +38,15 @@ import { StatusStrip } from "./StatusStrip";
 import { ANNOUNCEMENT_TOTAL_MS, TableAnnouncement } from "./TableAnnouncement";
 import { ToastStack } from "./ToastStack";
 import {
-  compactMobileOwnGridSpec,
   describeGameEvent,
-  desktopOwnGridSpec,
   eventTone,
   isRevealDisplayed,
   isSameSlot,
   matchFeedbackFor,
   mergeToast,
-  mobileOwnGridSpec,
   ownCardsHint,
+  ownGridGap,
+  ownGridSpec,
   tableAnnouncementFor,
   type ToastItem,
 } from "./game-ui";
@@ -78,7 +77,7 @@ interface GameBoardProps {
 }
 
 /**
- * The board orchestrator (plan §9 / Phase 7). It owns the event/error/status
+ * The board orchestrator (plan §9). It owns the event/error/status
  * subscriptions, the toast stack and activity log, and the display clock;
  * the inner surface — remounted whenever the step identity changes — holds
  * the transient interaction state (queen picks, peek tracking, drawn-card
@@ -128,9 +127,8 @@ export function GameBoard({
     viewRef.current = view;
   });
 
-  // Deal-at-start (Phase 8, Step 6): only starts on a `gameStarted` signal;
-  // a reload or mid-game resume never bumps it, so the final layout renders
-  // instantly in those cases.
+  // Deal-at-start: only starts on a `gameStarted` signal; a reload or
+  // mid-game resume never bumps it, so the final layout renders instantly.
   const deal = useDealAnimation({ view, trigger: dealSignal });
   const dealActive =
     deal.active && deal.schedule !== null && deal.snapshot !== null;
@@ -154,7 +152,7 @@ export function GameBoard({
       : null;
 
   /* ------------------------------------------------------------ */
-  /* card flights (Phase 8, Step 2)                               */
+  /* card flights                                                  */
   /* ------------------------------------------------------------ */
 
   // Pre-action source rects (focus card, clicked/selected hand slot) survive
@@ -166,10 +164,10 @@ export function GameBoard({
     view.youId,
     flightSourcesRef,
   );
-  // Step 3–5 own-hand holds: reserve the burned slot through the whole
-  // correct-guess impact (gap close after the effect), keep the layout spec
-  // at the pre-burn count while it is reserved, and withhold appended
-  // penalty cards from the hand/layout until their flights land.
+  // Own-hand holds: reserve the burned slot through the whole correct-guess
+  // impact (gap close after the effect), keep the layout spec at the pre-burn
+  // count while it is reserved, and withhold appended penalty cards from the
+  // hand/layout until their flights land.
   const {
     displayedGrid: ownGrid,
     layoutCount: ownLayoutCount,
@@ -212,24 +210,21 @@ export function GameBoard({
   // blanked the whole pile for the duration of the flight queue. Only the
   // very first discard (no previous top) hides its landing card.
   const [lastVisibleDiscard, setLastVisibleDiscard] =
-    useState<GameView["discardTop"]>(null);
-  useEffect(() => {
-    if (landings.discard) return;
-    setLastVisibleDiscard((previous) =>
-      previous?.cardId === view.discardTop?.cardId
-        ? previous
-        : view.discardTop,
-    );
-  }, [landings.discard, view.discardTop]);
+    useState<GameView["discardTop"]>(view.discardTop);
+  if (
+    !landings.discard &&
+    lastVisibleDiscard?.cardId !== view.discardTop?.cardId
+  ) {
+    setLastVisibleDiscard(view.discardTop);
+  }
   const shownDiscardTop =
     landings.discard && lastVisibleDiscard
       ? lastVisibleDiscard
       : view.discardTop;
   const hideShownDiscard = landings.discard && !lastVisibleDiscard;
 
-  // The draw pile pops when its count changes, not whenever the keyed
-  // surface remounts on a step change (an opponent discarding used to make
-  // the draw pile pulse too).
+  // The draw pile pops only when its count changes, not when the keyed
+  // surface remounts on a step change.
   const previousDrawCountRef = useRef(view.drawPileCount);
   const [popDrawPile, setPopDrawPile] = useState(false);
   useEffect(() => {
@@ -242,7 +237,7 @@ export function GameBoard({
   }, [view.drawPileCount]);
 
   /* ------------------------------------------------------------ */
-  /* action lock + draw-focus stage (Phase 8, Step 1)              */
+  /* action lock + draw-focus stage                                */
   /* ------------------------------------------------------------ */
 
   // Server-pending action: set when the viewer dispatches an action and
@@ -591,7 +586,6 @@ export function GameBoard({
           dealUi={dealUi}
           dealRevealing={deal.revealing}
           onCaptureFlightSource={captureSources}
-          onLeave={onLeave}
         />
       )}
     </MotionConfig>
@@ -652,7 +646,6 @@ interface GameSurfaceProps {
   dealRevealing: boolean;
   /** Snapshot the clicked/selected hand slot as a flight source. */
   onCaptureFlightSource: (selectedIndex: number | null) => void;
-  onLeave: () => void;
 }
 
 function GameSurface({
@@ -679,7 +672,6 @@ function GameSurface({
   dealUi,
   dealRevealing,
   onCaptureFlightSource,
-  onLeave,
 }: GameSurfaceProps) {
   const t = useTranslations("Game.board");
   const format = useMessageFormatter();
@@ -715,7 +707,7 @@ function GameSurface({
     return () => clearTimeout(timer);
   }, [wrongSlot]);
 
-  const send = client.send.bind(client);
+  const send = useCallback((action: Action) => client.send(action), [client]);
   const mine = view.turnPlayerId === view.youId && view.phase === "playing";
   const queenResolver =
     view.stepKind === "awaitQueenSwap" && view.queenResolverId === view.youId;
@@ -819,16 +811,10 @@ function GameSurface({
   const desktop = useIsDesktop();
   const shortScreen = useIsShortScreen();
   const compact = !desktop && shortScreen;
-  const ownSpecForCount = (count: number) =>
-    desktop
-      ? desktopOwnGridSpec(count)
-      : compact
-        ? compactMobileOwnGridSpec(count)
-        : mobileOwnGridSpec(count);
   // The layout count includes a reserved correct-burn gap placeholder, so
   // the columns/card size never change mid-effect (or mid-penalty flight).
-  const ownSpec = ownSpecForCount(ownLayoutCount);
-  const ownGap = desktop ? 12 : compact ? 6 : 8;
+  const ownSpec = ownGridSpec(ownLayoutCount, desktop, compact);
+  const ownGap = ownGridGap(desktop, compact);
 
   // The design re-hides a peek after ~3 s (client-side only). The server
   // reveal lasts 8 s (plan A5); `isRevealDisplayed` shows the face for the
@@ -1052,7 +1038,11 @@ function GameSurface({
                 pendingSlots={dealUi?.pendingSelfSlots}
               />
               {ownLandingProbes.map((probe) => {
-                const probeSpec = ownSpecForCount(probe.layoutCount);
+                const probeSpec = ownGridSpec(
+                  probe.layoutCount,
+                  desktop,
+                  compact,
+                );
                 return (
                   <GridLandingProbe
                     key={probe.cardId}

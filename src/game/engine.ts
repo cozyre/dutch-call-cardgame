@@ -13,7 +13,7 @@ import type {
   Reveal,
   Target,
 } from "./types";
-import { gameError } from "./errors";
+import { gameError, type GameError } from "./errors";
 import { assignPublicIds, buildDeck, deal } from "./deck";
 import { shuffle } from "./rng";
 import { standings } from "./scoring";
@@ -526,12 +526,7 @@ function handleBurn(
       return { ok: true, state: over.state, events: [...events, ...over.events] };
     }
 
-    if (pendingInMatchWindow(next).length === 0) {
-      const closed = closeMatchWindow(next, ctx.now, "allDone");
-      return { ok: true, state: closed.state, events: [...events, ...closed.events] };
-    }
-
-    return { ok: true, state: next, events };
+    return { ok: true, ...settleMatchWindow(next, ctx.now, events) };
   }
 
   // Wrong burn (plan A3/A21/A24): the card returns face down to its slot,
@@ -594,11 +589,7 @@ function handleBurn(
     matchAttempts: [...state.matchAttempts, attempt],
   };
 
-  if (pendingInMatchWindow(next).length === 0) {
-    const closed = closeMatchWindow(next, ctx.now, "allDone");
-    return { ok: true, state: closed.state, events: [...events, ...closed.events] };
-  }
-  return { ok: true, state: next, events };
+  return { ok: true, ...settleMatchWindow(next, ctx.now, events) };
 }
 
 /**
@@ -628,11 +619,7 @@ function handleFinishMatching(state: GameState, actor: PlayerId, ctx: Ctx): Appl
     matchDoneBy: [...state.matchDoneBy, actor],
   };
 
-  if (pendingInMatchWindow(next).length === 0) {
-    const closed = closeMatchWindow(next, ctx.now, "allDone");
-    return { ok: true, state: closed.state, events: [...events, ...closed.events] };
-  }
-  return { ok: true, state: next, events };
+  return { ok: true, ...settleMatchWindow(next, ctx.now, events) };
 }
 
 function handleDutchCall(state: GameState, actor: PlayerId): ApplyResult {
@@ -667,28 +654,47 @@ function handleDutchCall(state: GameState, actor: PlayerId): ApplyResult {
   return { ok: true, state: advanced.state, events };
 }
 
+function settleMatchWindow(
+  state: GameState,
+  now: number,
+  events: GameEvent[],
+): { state: GameState; events: GameEvent[] } {
+  if (pendingInMatchWindow(state).length === 0) {
+    const closed = closeMatchWindow(state, now, "allDone");
+    return { state: closed.state, events: [...events, ...closed.events] };
+  }
+  return { state, events };
+}
+
+function validateQueenActor(
+  state: GameState,
+  actor: PlayerId,
+  phaseMessage: string,
+): GameError | null {
+  if (state.step.kind !== "awaitQueenSwap") {
+    return gameError("WRONG_PHASE", phaseMessage);
+  }
+  if (!state.step.resolverId) {
+    return gameError("NOT_ALLOWED", "No queen swap is pending.");
+  }
+  if (state.step.resolverId !== actor) {
+    return gameError("NOT_YOUR_TURN", "It is not your turn to resolve a queen swap.");
+  }
+  const player = state.players.find((entry) => entry.id === actor);
+  if (!player || player.queenTokens <= 0) {
+    return gameError("NOT_ALLOWED", "You have no queen tokens left.");
+  }
+  return null;
+}
+
 function handleQueenSwap(
   state: GameState,
   actor: PlayerId,
   a: Target,
   b: Target,
 ): ApplyResult {
-  if (state.step.kind !== "awaitQueenSwap") {
-    return { ok: false, error: gameError("WRONG_PHASE", "There is no queen swap to make.") };
-  }
-  if (!state.step.resolverId) {
-    return { ok: false, error: gameError("NOT_ALLOWED", "No queen swap is pending.") };
-  }
-  if (state.step.resolverId !== actor) {
-    return {
-      ok: false,
-      error: gameError("NOT_YOUR_TURN", "It is not your turn to resolve a queen swap."),
-    };
-  }
-  const player = state.players.find((entry) => entry.id === actor);
-  if (!player || player.queenTokens <= 0) {
-    return { ok: false, error: gameError("NOT_ALLOWED", "You have no queen tokens left.") };
-  }
+  const actorError = validateQueenActor(state, actor, "There is no queen swap to make.");
+  if (actorError) return { ok: false, error: actorError };
 
   const validation = validateQueenSwap(state.players, a, b);
   if (!validation.ok) {
@@ -708,22 +714,8 @@ function handleQueenSwap(
 }
 
 function handleDeclineQueen(state: GameState, actor: PlayerId): ApplyResult {
-  if (state.step.kind !== "awaitQueenSwap") {
-    return { ok: false, error: gameError("WRONG_PHASE", "There is no queen swap to decline.") };
-  }
-  if (!state.step.resolverId) {
-    return { ok: false, error: gameError("NOT_ALLOWED", "No queen swap is pending.") };
-  }
-  if (state.step.resolverId !== actor) {
-    return {
-      ok: false,
-      error: gameError("NOT_YOUR_TURN", "It is not your turn to resolve a queen swap."),
-    };
-  }
-  const player = state.players.find((entry) => entry.id === actor);
-  if (!player || player.queenTokens <= 0) {
-    return { ok: false, error: gameError("NOT_ALLOWED", "You have no queen tokens left.") };
-  }
+  const actorError = validateQueenActor(state, actor, "There is no queen swap to decline.");
+  if (actorError) return { ok: false, error: actorError };
 
   const players = updatePlayer(state.players, actor, (entry) => ({
     ...entry,
@@ -798,11 +790,7 @@ export function resolveUnavailableInMatchWindow(
     matchDoneBy: [...state.matchDoneBy, playerId],
   };
 
-  if (pendingInMatchWindow(next).length === 0) {
-    const closed = closeMatchWindow(next, now, "allDone");
-    return { state: closed.state, events: [...events, ...closed.events] };
-  }
-  return { state: next, events };
+  return settleMatchWindow(next, now, events);
 }
 
 /** Starts the first turn: every peek token is spent, the host draws first. */

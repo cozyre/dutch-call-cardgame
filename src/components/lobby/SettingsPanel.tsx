@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/format";
 import { useLiveText } from "@/i18n/use-live-text";
+import { StepperButton } from "./StepperButton";
 import {
   DIFFICULTY_PRESETS,
   MAX_CARDS_PER_PLAYER,
@@ -275,51 +276,25 @@ function Stat({ label, value, min, max, editable, onChange }: StatProps) {
       <p className="text-caption text-glaze">{label}</p>
       {editable ? (
         <div className="mt-1 flex items-center justify-between gap-1">
-          <StepButton
+          <StepperButton
             label={t("decrease", { label: label.toLowerCase() })}
             disabled={value <= min}
             onClick={() => onChange(value - 1)}
           >
             −
-          </StepButton>
+          </StepperButton>
           <span className="text-h1 text-tile">{value}</span>
-          <StepButton
+          <StepperButton
             label={t("increase", { label: label.toLowerCase() })}
             disabled={value >= max}
             onClick={() => onChange(value + 1)}
           >
             +
-          </StepButton>
+          </StepperButton>
         </div>
       ) : (
         <p className="mt-1 text-h1 text-tile">{value}</p>
       )}
     </div>
-  );
-}
-
-interface StepButtonProps {
-  label: string;
-  disabled: boolean;
-  onClick: () => void;
-  children: string;
-}
-
-function StepButton({ label, disabled, onClick, children }: StepButtonProps) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      disabled={disabled}
-      onClick={onClick}
-      className={cn(
-        "flex h-12 w-12 items-center justify-center rounded-pill border-[1.5px] border-glaze/28 text-body text-tile",
-        "transition-colors motion-reduce:transition-none hover:bg-tile/5",
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oranje",
-        "disabled:pointer-events-none disabled:opacity-30",
-      )}
-    >
-      {children}
-    </button>
   );
 }

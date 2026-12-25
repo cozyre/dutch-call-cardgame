@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
 import { cn } from "@/lib/format";
 
 type ButtonVariant = "primary" | "secondary" | "ghost" | "accent";
@@ -6,6 +6,7 @@ type ButtonVariant = "primary" | "secondary" | "ghost" | "accent";
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   fullWidth?: boolean;
+  ref?: Ref<HTMLButtonElement>;
   children: ReactNode;
 }
 

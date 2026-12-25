@@ -21,9 +21,8 @@ import { GridLandingProbe, PlayerGrid } from "@/components/game/PlayerGrid";
 import { useDiscardImpactBump } from "@/components/game/use-discard-bump";
 import { useOwnGridHolds } from "@/components/game/use-own-grid-holds";
 import {
-  compactMobileOwnGridSpec,
-  desktopOwnGridSpec,
-  mobileOwnGridSpec,
+  ownGridGap,
+  ownGridSpec,
   secondsLeft,
 } from "@/components/game/game-ui";
 import {
@@ -38,11 +37,13 @@ import { useLiveText } from "@/i18n/use-live-text";
 import { useMessageFormatter } from "@/i18n/use-message";
 
 /**
- * /dev/cards — the card-motion lab (Phase 8).
+ * /dev/cards — the card-motion lab.
  *
  * A self-contained mock table that runs the REAL `<Card>`, `PlayerGrid`,
  * `CenterPiles` and `DrawnCardFocus` against a hand-built `GameView`, with no
- * server, no room and no rules. Each step adds a button that triggers that
+ * server, no room and no rules. Controls trigger each card-flight gesture
+ * (draw/focus, swap, discard, correct burn, penalty draw, deal replay) and
+ * optional 0.25× slow motion.
  * step's animation so it can be checked on phone and desktop in isolation:
  *
  *  - Step 1: "Draw & focus" (draw flight, flip, grow, dim/blur, tilt,
@@ -267,14 +268,8 @@ export function CardPlayground() {
     lastActionText,
   );
 
-  const ownSpecForCount = (count: number) =>
-    desktop
-      ? desktopOwnGridSpec(count)
-      : compact
-        ? compactMobileOwnGridSpec(count)
-        : mobileOwnGridSpec(count);
-  const ownSpec = ownSpecForCount(ownLayoutCount);
-  const ownGap = desktop ? 12 : compact ? 6 : 8;
+  const ownSpec = ownGridSpec(ownLayoutCount, desktop, compact);
+  const ownGap = ownGridGap(desktop, compact);
 
   const remaining =
     deadlineAt !== null && focused
@@ -792,7 +787,11 @@ export function CardPlayground() {
                 }
               />
               {landingProbes.map((probe) => {
-                const probeSpec = ownSpecForCount(probe.layoutCount);
+                const probeSpec = ownGridSpec(
+                  probe.layoutCount,
+                  desktop,
+                  compact,
+                );
                 return (
                   <GridLandingProbe
                     key={probe.cardId}

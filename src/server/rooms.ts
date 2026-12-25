@@ -11,7 +11,6 @@ import {
   resolveUnavailableInMatchWindow,
 } from "../game/engine";
 import {
-  DIFFICULTY_PRESETS,
   MAX_PLAYERS,
   MIN_PLAYERS,
   settingsForPreset,
@@ -211,14 +210,14 @@ export class RoomManager {
    * Frees the game seats of forfeited players once the engine reaches a
    * step boundary. Safe to call after every state change.
    */
-  applyPendingForfeits(room: Room): boolean {
+  applyPendingForfeits(room: Room, now = Date.now()): boolean {
     if (!room.state || room.pendingForfeits.length === 0) return false;
     let state = room.state;
     const remaining: PlayerId[] = [];
     for (const playerId of room.pendingForfeits) {
       // A forfeit during a match window is a "No match" immediately, even
       // though the seat itself can only be removed at a safe boundary.
-      const skipped = resolveUnavailableInMatchWindow(state, playerId, Date.now());
+      const skipped = resolveUnavailableInMatchWindow(state, playerId, now);
       if (skipped) state = skipped.state;
       state = removePlayerFromState(state, playerId);
       if (state.players.some((player) => player.id === playerId)) {
@@ -469,5 +468,3 @@ function randomSeed(): number {
   const bytes = randomBytes(4);
   return bytes.readUInt32BE(0);
 }
-
-export { DIFFICULTY_PRESETS };
