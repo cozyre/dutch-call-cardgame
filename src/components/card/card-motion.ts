@@ -70,9 +70,11 @@ export const CARD_FLIGHT_REDUCED_LIFETIME_MS = CARD_FLIGHT_REDUCED_MS + 160;
 /** Second half of a two-way swap (queen swap / drawn-card swap) starts later. */
 export const CARD_FLIGHT_STAGGER_MS = 60;
 
-/** Hand gap-close (Phase 8, Step 3): hold after a correct burn lands, then slide. */
-export const CARD_GAP_HOLD_MS = 100;
-/** Gap-closing / penalty-make-room layout slide (~250 ms). */
+/**
+ * Hand gap-close (Phase 8, Step 3): the reserved slot stays open for the
+ * whole correct-guess impact, then disappears and Motion slides the hand shut.
+ * Gap-closing / penalty-make-room layout slide (~250 ms).
+ */
 export const CARD_LAYOUT_TRANSITION: Transition = {
   duration: 0.25,
   ease: [0.2, 0.8, 0.2, 1],

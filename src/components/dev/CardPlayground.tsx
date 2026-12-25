@@ -17,7 +17,7 @@ import {
 } from "@/components/game/card-flight-dom";
 import type { FlightRect } from "@/components/game/card-flight-specs";
 import { DrawnCardFocus } from "@/components/game/DrawnCardFocus";
-import { PlayerGrid } from "@/components/game/PlayerGrid";
+import { GridLandingProbe, PlayerGrid } from "@/components/game/PlayerGrid";
 import { useDiscardImpactBump } from "@/components/game/use-discard-bump";
 import { useOwnGridHolds } from "@/components/game/use-own-grid-holds";
 import {
@@ -49,7 +49,8 @@ import { useMessageFormatter } from "@/i18n/use-message";
  *    hand selection lift, Swap / Discard, 30 s timeout).
  *  - Step 2 adds: Discard, Swap, opponent discard/swap flights.
  *  - Steps 3–4 add: Correct burn (green trail, expanding wave/glow,
- *    discard bump) + hand gap close (~100 ms hold after impact).
+ *    discard bump) + hand gap close (gap holds through the whole impact,
+ *    then slides shut).
  *  - Step 5 adds: Penalty draw (red trail, new hand slot, red pulse glow).
  *  - Step 6 adds: Replay deal (draw-pile shuffle intro, staggered face-down
  *    deal to every seat from a full deck count, pause then unlock) plus a
@@ -204,7 +205,6 @@ export function CardPlayground() {
     null,
     "you",
     flightSourcesRef,
-    hand.length,
     timeScale,
   );
   const captureSources = (selectedIndex: number | null) => {
@@ -244,12 +244,20 @@ export function CardPlayground() {
       : baseView;
   const reducedDealFadeMs =
     dealActive && dealSchedule?.reduced ? dealSchedule.fadeMs : 0;
-  const { gapSlot, hiddenSlots } = useOwnGridHolds({
+  const {
+    displayedGrid: ownGrid,
+    layoutCount: ownLayoutCount,
+    gapSlot,
+    hiddenSlots,
+    landingProbes,
+  } = useOwnGridHolds({
     grid: baseView.myGrid,
     phase: "playing",
     impacts,
     youId: "you",
     landingOwnSlots: landings.ownSlots,
+    incomingNewSlotFlights:
+      landings.newSlotFlightsByPlayer.get("you") ?? 0,
     resetKey: resetNonce,
   });
   const bumpDiscard = useDiscardImpactBump(impacts);
@@ -259,11 +267,14 @@ export function CardPlayground() {
     lastActionText,
   );
 
-  const ownSpec = desktop
-    ? desktopOwnGridSpec(hand.length)
-    : compact
-      ? compactMobileOwnGridSpec(hand.length)
-      : mobileOwnGridSpec(hand.length);
+  const ownSpecForCount = (count: number) =>
+    desktop
+      ? desktopOwnGridSpec(count)
+      : compact
+        ? compactMobileOwnGridSpec(count)
+        : mobileOwnGridSpec(count);
+  const ownSpec = ownSpecForCount(ownLayoutCount);
+  const ownGap = desktop ? 12 : compact ? 6 : 8;
 
   const remaining =
     deadlineAt !== null && focused
@@ -759,27 +770,42 @@ export function CardPlayground() {
             </div>
             <motion.div
               data-own-hand
-              className="mt-1.5 flex justify-center md:mt-2.5"
+              className="relative mt-1.5 flex justify-center md:mt-2.5"
               initial={reducedDealFadeMs > 0 ? { opacity: 0 } : false}
               animate={{ opacity: 1 }}
               transition={{ duration: reducedDealFadeMs / 1000 }}
             >
               <PlayerGrid
                 playerId="you"
-                grid={view.myGrid}
+                grid={ownGrid}
                 size={ownSpec.size}
                 columns={ownSpec.columns}
                 slotStates={dealActive ? {} : slotStates}
                 faceSlots={new Set()}
                 onSlotClick={onSlotClick}
                 actionVerb={tBoard("verbs.select")}
-                gap={desktop ? 12 : compact ? 6 : 8}
+                gap={ownGap}
                 hiddenSlots={hiddenSlots}
                 gapSlot={gapSlot}
                 pendingSlots={
                   dealActive ? dealSnapshot?.pendingSelfSlots : undefined
                 }
               />
+              {landingProbes.map((probe) => {
+                const probeSpec = ownSpecForCount(probe.layoutCount);
+                return (
+                  <GridLandingProbe
+                    key={probe.cardId}
+                    playerId="you"
+                    count={probe.layoutCount}
+                    targetCell={probe.layoutCount - 1}
+                    landingIndex={probe.index}
+                    size={probeSpec.size}
+                    columns={probeSpec.columns}
+                    gap={ownGap}
+                  />
+                );
+              })}
             </motion.div>
           </section>
         </main>

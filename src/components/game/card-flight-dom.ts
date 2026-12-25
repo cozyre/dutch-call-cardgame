@@ -137,12 +137,38 @@ function ownHandRect(): FlightRect | null {
 }
 
 /**
+ * The awaiting penalty destination rendered by the deferred-hand probe in
+ * `PlayerGrid`. Probe slots are invisible layout mirrors: the lowest
+ * `data-card-landing-index` belongs to the oldest still-flying penalty, so
+ * queued penalties resolve to their own future slot in order.
+ */
+function landingProbeRect(playerId: string): FlightRect | null {
+  if (typeof document === "undefined") return null;
+  const probes = document.querySelectorAll(
+    `[data-card-landing-player="${playerId}"][data-card-landing-index]`,
+  );
+  let best: { index: number; rect: FlightRect } | null = null;
+  for (const probe of probes) {
+    const index = Number(probe.getAttribute("data-card-landing-index"));
+    if (!Number.isFinite(index)) continue;
+    const rect = rectOfElement(probe);
+    if (!rect) continue;
+    if (!best || index < best.index) best = { index, rect };
+  }
+  return best?.rect ?? null;
+}
+
+/**
  * The newest (highest-index) rendered slot of a player's grid. A penalty
- * card is appended to the grid, so this is its destination slot; opponent
- * mobile fans have no slot DOM and fall back to the seat/own-hand rect.
+ * card is appended to the grid, so when the hand/fan defers the appended card
+ * an invisible landing probe marks its future slot; otherwise this is the
+ * newest rendered slot (opponent mobile fans have no slot DOM and fall back
+ * to the seat/own-hand rect).
  */
 function newestSlotRect(playerId: string, youId: string): FlightRect | null {
   if (typeof document === "undefined") return null;
+  const probe = landingProbeRect(playerId);
+  if (probe) return probe;
   const slots = document.querySelectorAll(
     `[data-card-player="${playerId}"][data-card-index]`,
   );

@@ -18,7 +18,8 @@ import { DealFlightsLayer } from "./DealFlights";
 import { useDealAnimation } from "./use-deal-animation";
 import { dealDisplayView } from "./deal-schedule";
 import { useDiscardImpactBump } from "./use-discard-bump";
-import { useOwnGridHolds } from "./use-own-grid-holds";
+import { useOpponentGridHolds } from "./use-opponent-grid-holds";
+import { useOwnGridHolds, type OwnGridLandingProbe } from "./use-own-grid-holds";
 import {
   captureFlightSources,
   withFocusRect,
@@ -31,7 +32,7 @@ import { GameHeader } from "./GameHeader";
 import { GameMenu } from "./GameMenu";
 import { MatchBanner } from "./MatchBanner";
 import { OpponentRail } from "./OpponentRail";
-import { PlayerGrid } from "./PlayerGrid";
+import { GridLandingProbe, PlayerGrid } from "./PlayerGrid";
 import { ResultsScreen } from "./ResultsScreen";
 import { StatusStrip } from "./StatusStrip";
 import { ANNOUNCEMENT_TOTAL_MS, TableAnnouncement } from "./TableAnnouncement";
@@ -164,16 +165,33 @@ export function GameBoard({
     client,
     view.youId,
     flightSourcesRef,
-    view.myGrid.length,
   );
-  // Step 3–5 own-hand holds: reserve the burned slot until impact + hold
-  // (gap close) and hide the incoming penalty slot until its flight lands.
-  const { gapSlot: gapOwnSlot, hiddenSlots: hiddenOwnSlots } = useOwnGridHolds({
+  // Step 3–5 own-hand holds: reserve the burned slot through the whole
+  // correct-guess impact (gap close after the effect), keep the layout spec
+  // at the pre-burn count while it is reserved, and withhold appended
+  // penalty cards from the hand/layout until their flights land.
+  const {
+    displayedGrid: ownGrid,
+    layoutCount: ownLayoutCount,
+    gapSlot: gapOwnSlot,
+    hiddenSlots: hiddenOwnSlots,
+    landingProbes: ownLandingProbes,
+  } = useOwnGridHolds({
     grid: view.myGrid,
     phase: view.phase,
     impacts,
     youId: view.youId,
     landingOwnSlots: landings.ownSlots,
+    incomingNewSlotFlights:
+      landings.newSlotFlightsByPlayer.get(view.youId) ?? 0,
+  });
+  // Opponent penalty increases are withheld the same way until their flight
+  // lands, so the fan/seat count never jumps ahead of the card.
+  const opponentDisplayedCounts = useOpponentGridHolds({
+    players: view.players,
+    phase: view.phase,
+    youId: view.youId,
+    incomingNewSlotFlightsByPlayer: landings.newSlotFlightsByPlayer,
   });
   const bumpDiscard = useDiscardImpactBump(impacts);
   const captureSources = useCallback(
@@ -564,6 +582,12 @@ export function GameBoard({
           bumpDiscard={bumpDiscard}
           hiddenOwnSlots={hiddenOwnSlots}
           gapOwnSlot={gapOwnSlot}
+          ownGrid={ownGrid}
+          ownLayoutCount={ownLayoutCount}
+          ownLandingProbes={ownLandingProbes}
+          opponentDisplayedCounts={
+            dealUi ? undefined : opponentDisplayedCounts
+          }
           dealUi={dealUi}
           dealRevealing={deal.revealing}
           onCaptureFlightSource={captureSources}
@@ -610,10 +634,18 @@ interface GameSurfaceProps {
   popDrawPile: boolean;
   /** Correct-burn impact: tiny discard-top bump. */
   bumpDiscard: boolean;
-  /** Own grid slots whose incoming card is still flying in. */
+  /** Own grid slots whose incoming swapped card is still flying in. */
   hiddenOwnSlots: ReadonlySet<number>;
   /** Former slot index reserved while the burned-card gap stays open. */
   gapOwnSlot: number | null;
+  /** Own grid to render (withheld penalty cards are omitted until landing). */
+  ownGrid: GameView["myGrid"];
+  /** Layout count (own cards + reserved gap) used for the grid spec. */
+  ownLayoutCount: number;
+  /** Future-slot probes for withheld penalty cards awaiting their flights. */
+  ownLandingProbes: readonly OwnGridLandingProbe[];
+  /** Opponent counts with pending penalty cards withheld until landing. */
+  opponentDisplayedCounts?: Readonly<Record<string, number>>;
   /** Deal-at-start display state (null outside the intro deal). */
   dealUi: DealUi | null;
   /** Short post-deal fade-in for the timer / turn indicator. */
@@ -640,6 +672,10 @@ function GameSurface({
   bumpDiscard,
   hiddenOwnSlots,
   gapOwnSlot,
+  ownGrid,
+  ownLayoutCount,
+  ownLandingProbes,
+  opponentDisplayedCounts,
   dealUi,
   dealRevealing,
   onCaptureFlightSource,
@@ -783,11 +819,16 @@ function GameSurface({
   const desktop = useIsDesktop();
   const shortScreen = useIsShortScreen();
   const compact = !desktop && shortScreen;
-  const ownSpec = desktop
-    ? desktopOwnGridSpec(view.myGrid.length)
-    : compact
-      ? compactMobileOwnGridSpec(view.myGrid.length)
-      : mobileOwnGridSpec(view.myGrid.length);
+  const ownSpecForCount = (count: number) =>
+    desktop
+      ? desktopOwnGridSpec(count)
+      : compact
+        ? compactMobileOwnGridSpec(count)
+        : mobileOwnGridSpec(count);
+  // The layout count includes a reserved correct-burn gap placeholder, so
+  // the columns/card size never change mid-effect (or mid-penalty flight).
+  const ownSpec = ownSpecForCount(ownLayoutCount);
+  const ownGap = desktop ? 12 : compact ? 6 : 8;
 
   // The design re-hides a peek after ~3 s (client-side only). The server
   // reveal lasts 8 s (plan A5); `isRevealDisplayed` shows the face for the
@@ -914,6 +955,7 @@ function GameSurface({
               onPickOpponent={onPickOpponent}
               dealTotals={dealUi?.totals}
               revealing={dealRevealing}
+              displayedCounts={opponentDisplayedCounts}
             />
           </motion.div>
 
@@ -985,8 +1027,8 @@ function GameSurface({
             <motion.div
               data-own-hand
               className={cn(
-                "mt-1.5 flex justify-center md:mt-2.5",
-                view.myGrid.length > 20 && "max-h-[42dvh] overflow-y-auto",
+                "relative mt-1.5 flex justify-center md:mt-2.5",
+                ownLayoutCount > 20 && "max-h-[42dvh] overflow-y-auto",
               )}
               initial={dealUi?.reduced ? { opacity: 0 } : false}
               animate={{ opacity: 1 }}
@@ -996,19 +1038,34 @@ function GameSurface({
             >
               <PlayerGrid
                 playerId={view.youId}
-                grid={view.myGrid}
+                grid={ownGrid}
                 size={ownSpec.size}
                 columns={ownSpec.columns}
                 slotStates={ownSlotStates}
                 faceSlots={faceSlots}
                 onSlotClick={onOwnSlot}
                 actionVerb={ownActionVerb}
-                gap={desktop ? 12 : compact ? 6 : 8}
+                gap={ownGap}
                 wrongIndex={wrongSlot?.index ?? null}
                 hiddenSlots={hiddenOwnSlots}
                 gapSlot={gapOwnSlot}
                 pendingSlots={dealUi?.pendingSelfSlots}
               />
+              {ownLandingProbes.map((probe) => {
+                const probeSpec = ownSpecForCount(probe.layoutCount);
+                return (
+                  <GridLandingProbe
+                    key={probe.cardId}
+                    playerId={view.youId}
+                    count={probe.layoutCount}
+                    targetCell={probe.layoutCount - 1}
+                    landingIndex={probe.index}
+                    size={probeSpec.size}
+                    columns={probeSpec.columns}
+                    gap={ownGap}
+                  />
+                );
+              })}
             </motion.div>
           </section>
         </main>

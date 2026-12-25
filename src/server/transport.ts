@@ -177,9 +177,11 @@ export function setupTransport(ctx: TransportContext): void {
         return;
       }
       // The fresh deal reaches every client as its own projection, with
-      // the same gameStarted event a first game gets (plan §10).
-      broadcastViews(ctx, seat.code);
+      // the same gameStarted event a first game gets (plan §10). The event
+      // goes first so the board starts its deal hiding state on the very
+      // first render of the new view (no flash of the full hand).
       broadcastEvents(ctx, seat.code, [{ type: "gameStarted" }]);
+      broadcastViews(ctx, seat.code);
       broadcastLobby(ctx, seat.code);
     });
 
@@ -250,8 +252,11 @@ function handleAction(ctx: TransportContext, socket: Socket, action: Action): vo
       socket.emit("game:error", started.error);
       return;
     }
-    broadcastViews(ctx, room.code);
+    // Event-before-view, matching the local client: RoomView bumps the deal
+    // trigger while the previous phase is still shown, so the first committed
+    // render of the new playing view already hides every unlanded hand card.
     broadcastEvents(ctx, room.code, [{ type: "gameStarted" }]);
+    broadcastViews(ctx, room.code);
     return;
   }
 

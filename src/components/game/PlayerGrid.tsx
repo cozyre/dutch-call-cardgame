@@ -29,9 +29,10 @@ interface PlayerGridProps {
   /** The viewer's latest wrong-match slot — brief danger shake ring. */
   wrongIndex?: number | null;
   /**
-   * Slots whose incoming card is still flying in (swap-drawn / penalty);
+   * Slots whose incoming card is still flying in (e.g. a swap-drawn slot);
    * render them hidden while preserving their layout box as the flight
-   * target.
+   * target. Appended penalty slots are withheld from the grid entirely by
+   * `useOwnGridHolds` until their flight lands.
    */
   hiddenSlots?: ReadonlySet<number>;
   /**
@@ -153,6 +154,65 @@ export function PlayerGrid({
       }}
     >
       {cells}
+    </div>
+  );
+}
+
+/**
+ * Invisible layout mirror for a withheld penalty card (Phase 8, Step 5 fix).
+ *
+ * While the viewer's hand keeps its pre-penalty layout, this absolutely
+ * positioned copy of the *future* grid gives the flight a real destination
+ * rect without putting any card or flex box into the current hand. Only the
+ * target cell carries the landing data attributes resolved by
+ * `card-flight-dom.ts`; `invisible` keeps its box measurable while exposing
+ * nothing to sight, pointer or assistive tech.
+ */
+export function GridLandingProbe({
+  playerId,
+  count,
+  targetCell,
+  landingIndex,
+  size,
+  columns,
+  gap,
+}: {
+  playerId: string;
+  count: number;
+  targetCell: number;
+  landingIndex: number;
+  size: CardSize;
+  columns: number;
+  gap: number;
+}) {
+  const { width, height } = CARD_SIZES[size];
+  return (
+    <div
+      aria-hidden="true"
+      data-grid-landing-probe
+      className="pointer-events-none invisible absolute inset-x-0 top-0 flex justify-center"
+    >
+      <div
+        className="flex flex-wrap content-start"
+        style={{
+          gap,
+          maxWidth: columns * width + (columns - 1) * gap,
+        }}
+      >
+        {Array.from({ length: count }, (_, cell) => (
+          <div
+            key={cell}
+            className="shrink-0"
+            style={{ width, height }}
+            {...(cell === targetCell
+              ? {
+                  "data-card-landing-player": playerId,
+                  "data-card-landing-index": landingIndex,
+                }
+              : {})}
+          />
+        ))}
+      </div>
     </div>
   );
 }

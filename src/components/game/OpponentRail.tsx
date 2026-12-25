@@ -32,6 +32,11 @@ interface OpponentRailProps {
   dealTotals?: Record<string, number>;
   /** Post-deal fade-in for the active-turn ring. */
   revealing?: boolean;
+  /**
+   * Counts to display per player. Penalty increases are withheld here until
+   * their card flight lands (see `useOpponentGridHolds`).
+   */
+  displayedCounts?: Readonly<Record<string, number>>;
 }
 
 /**
@@ -50,6 +55,7 @@ export function OpponentRail({
   onPickOpponent,
   dealTotals,
   revealing = false,
+  displayedCounts,
 }: OpponentRailProps) {
   const t = useTranslations("Game.board");
   const format = useMessageFormatter();
@@ -66,6 +72,12 @@ export function OpponentRail({
         {opponents.map((player) => {
           const disconnected =
             !player.connected && player.disconnectedAt !== null;
+          const cardCount = displayedCounts?.[player.id] ?? player.cardCount;
+          const heldCount = Math.max(0, player.cardCount - cardCount);
+          const statusPlayer =
+            cardCount === player.cardCount
+              ? player
+              : { ...player, cardCount };
           return (
             <div
               key={player.id}
@@ -87,7 +99,7 @@ export function OpponentRail({
               ) : null}
               <SeatPill
                 view={view}
-                player={player}
+                player={statusPlayer}
                 now={now}
                 dealing={dealing}
               />
@@ -95,7 +107,7 @@ export function OpponentRail({
                 {pickingQueenTargets ? (
                   <OpponentPickGrid
                     playerId={player.id}
-                    cardCount={player.cardCount}
+                    cardCount={cardCount}
                     pickedIndices={queenPicks
                       .filter((pick) => pick.playerId === player.id)
                       .map((pick) => pick.cardIndex)}
@@ -106,7 +118,8 @@ export function OpponentRail({
                 ) : (
                   <OpponentFan
                     playerId={player.id}
-                    cardCount={player.cardCount}
+                    cardCount={cardCount}
+                    heldCount={heldCount}
                     peekIndices={peekSlotsFor(view, player.id)}
                     perRow={wide ? 7 : 5}
                     dealTotal={dealTotals?.[player.id]}
@@ -133,6 +146,11 @@ export function OpponentRail({
             !player.connected && player.disconnectedAt !== null;
           const peeking = peekBadgeFor(view, player.id);
           const peekLabel = peeking ? format(peeking) : null;
+          const cardCount = displayedCounts?.[player.id] ?? player.cardCount;
+          const statusPlayer =
+            cardCount === player.cardCount
+              ? player
+              : { ...player, cardCount };
           return (
             <div
               key={player.id}
@@ -168,7 +186,7 @@ export function OpponentRail({
                 </p>
               ) : (
                 <p
-                  key={dealing ? `count-${player.cardCount}` : "status"}
+                  key={dealing ? `count-${cardCount}` : "status"}
                   className={cn(
                     "w-full truncate text-[10px] leading-4",
                     player.id === view.turnPlayerId
@@ -177,7 +195,7 @@ export function OpponentRail({
                     dealing && "animate-pile-pop motion-reduce:animate-none",
                   )}
                 >
-                  {format(seatStatus(view, player, now))}
+                  {format(seatStatus(view, statusPlayer, now))}
                 </p>
               )}
             </div>
@@ -200,7 +218,7 @@ export function OpponentRail({
                 </p>
                 <OpponentPickGrid
                   playerId={player.id}
-                  cardCount={player.cardCount}
+                  cardCount={displayedCounts?.[player.id] ?? player.cardCount}
                   pickedIndices={queenPicks
                     .filter((pick) => pick.playerId === player.id)
                     .map((pick) => pick.cardIndex)}
@@ -280,15 +298,26 @@ function SeatPill({
  * A compact fan of face-down S-card backs, grouped into fixed rows with an
  * overlap so even 20+ penalty cards stay in a shallow table-top footprint.
  */
+function opponentFanRows(total: number, perRow: number): { start: number; count: number }[] {
+  const rows: { start: number; count: number }[] = [];
+  for (let start = 0; start < total; start += perRow) {
+    rows.push({ start, count: Math.min(perRow, total - start) });
+  }
+  return rows;
+}
+
 function OpponentFan({
   playerId,
   cardCount,
+  heldCount = 0,
   peekIndices,
   perRow,
   dealTotal,
 }: {
   playerId: string;
   cardCount: number;
+  /** Penalty increases withheld from the fan until their flights land. */
+  heldCount?: number;
   peekIndices: Set<number>;
   perRow: number;
   /** During the intro deal: planned total so undealt slots show outlines. */
@@ -296,62 +325,110 @@ function OpponentFan({
 }) {
   const format = useMessageFormatter();
   const totalCount = dealTotal ?? cardCount;
-  if (totalCount <= 0) {
+  const showProbe = dealTotal === undefined && heldCount > 0;
+  if (totalCount <= 0 && !showProbe) {
     return (
       <p className="text-caption text-glaze">{format({ key: "Game.board.noCards" })}</p>
     );
   }
-  const rows: { start: number; count: number }[] = [];
-  for (let start = 0; start < totalCount; start += perRow) {
-    rows.push({ start, count: Math.min(perRow, totalCount - start) });
-  }
+  const rows = opponentFanRows(totalCount, perRow);
   const overlapped = perRow >= 7 ? -26 : -22;
 
   return (
-    <div
-      role="img"
-      aria-label={format({ key: "Game.board.faceDownCount", values: { count: cardCount } })}
-      className="flex flex-col gap-1"
-    >
-      {rows.map((row) => (
-        <div key={row.start} className="flex">
-          {Array.from({ length: row.count }, (_, offset) => {
-            const index = row.start + offset;
-            const rendered = index < cardCount;
-            const peeked = rendered && peekIndices.has(index);
+    <div className="relative">
+      {totalCount > 0 ? (
+        <div
+          role="img"
+          aria-label={format({ key: "Game.board.faceDownCount", values: { count: cardCount } })}
+          className="flex flex-col gap-1"
+        >
+          {rows.map((row) => (
+            <div key={row.start} className="flex">
+              {Array.from({ length: row.count }, (_, offset) => {
+                const index = row.start + offset;
+                const rendered = index < cardCount;
+                const peeked = rendered && peekIndices.has(index);
+                return (
+                  <div
+                    key={index}
+                    aria-hidden="true"
+                    data-card-player={playerId}
+                    data-card-index={index}
+                    style={{ marginLeft: offset === 0 ? 0 : overlapped }}
+                    className={cn(
+                      "relative shrink-0 rounded-card",
+                      peeked &&
+                        "z-10 animate-pulse ring-2 ring-glaze motion-reduce:animate-none",
+                    )}
+                  >
+                    {rendered ? (
+                      /* Opponent cards are count-only in GameView: a synthetic
+                         slot id is enough (and reveals nothing) until a public
+                         event promotes the card to a flight. */
+                      <Card
+                        cardId={`opp:${playerId}:${index}`}
+                        face={null}
+                        width={44}
+                      />
+                    ) : (
+                      <div
+                        data-card-placeholder
+                        className="h-[62px] w-11 rounded-card border border-dashed border-glaze/30 bg-tile/[0.04]"
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="text-caption text-glaze">
+          {format({ key: "Game.board.noCards" })}
+        </p>
+      )}
+      {/* Invisible future-fan mirrors: one per withheld penalty card so the
+          oldest incoming flight lands in its own future slot without the
+          visible fan growing/reflowing before landing. */}
+      {showProbe
+        ? Array.from({ length: heldCount }, (_, offset) => {
+            const probeTotal = cardCount + offset + 1;
+            const targetIndex = probeTotal - 1;
+            const probeRows = opponentFanRows(probeTotal, perRow);
             return (
               <div
-                key={index}
+                key={`landing-probe-${offset}`}
                 aria-hidden="true"
-                data-card-player={playerId}
-                data-card-index={index}
-                style={{ marginLeft: offset === 0 ? 0 : overlapped }}
-                className={cn(
-                  "relative shrink-0 rounded-card",
-                  peeked &&
-                    "z-10 animate-pulse ring-2 ring-glaze motion-reduce:animate-none",
-                )}
+                className="pointer-events-none invisible absolute inset-x-0 top-0 flex flex-col gap-1"
               >
-                {rendered ? (
-                  /* Opponent cards are count-only in GameView: a synthetic
-                     slot id is enough (and reveals nothing) until a public
-                     event promotes the card to a flight. */
-                  <Card
-                    cardId={`opp:${playerId}:${index}`}
-                    face={null}
-                    width={44}
-                  />
-                ) : (
-                  <div
-                    data-card-placeholder
-                    className="h-[62px] w-11 rounded-card border border-dashed border-glaze/30 bg-tile/[0.04]"
-                  />
-                )}
+                {probeRows.map((row) => (
+                  <div key={row.start} className="flex">
+                    {Array.from({ length: row.count }, (_, cellOffset) => {
+                      const index = row.start + cellOffset;
+                      return (
+                        <div
+                          key={index}
+                          className="shrink-0"
+                          style={{
+                            marginLeft: cellOffset === 0 ? 0 : overlapped,
+                            width: 44,
+                            height: 62,
+                          }}
+                          {...(index === targetIndex
+                            ? {
+                                "data-card-landing-player": playerId,
+                                "data-card-landing-index": index,
+                              }
+                            : {})}
+                        />
+                      );
+                    })}
+                  </div>
+                ))}
               </div>
             );
-          })}
-        </div>
-      ))}
+          })
+        : null}
     </div>
   );
 }

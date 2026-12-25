@@ -60,13 +60,14 @@ import { ImpactOverlay } from "./CardImpacts";
  * Step 4/5: a correct burn trails green and a penalty trails red (skipped for
  * reduced motion). Landing creates a `CardImpact` (expanding green wave +
  * glow for a correct burn; repeating red pulse glow for a penalty) that lives
- * briefly above the table without holding the flight queue, so the viewer's
- * hand gap can close ~100 ms after impact without waiting for the glow.
+ * briefly above the table without holding the flight queue, so the board can
+ * reveal each landing card and close the hand gap after the full effect.
  *
  * The hook also reports which landing cards should stay hidden until their
- * ghost arrives (the discard top and the viewer's own incoming slots), plus
- * whether any flight is active or queued so inputs stay held until the queue
- * drains.
+ * ghost arrives (the discard top and the viewer's own swapped-in slots), how
+ * many penalty `newSlot` flights are still incoming per player (the hand/fan
+ * withholds appended cards until those land), plus whether any flight is
+ * active or queued so inputs stay held until the queue drains.
  */
 
 export interface CardFlightsApi {
@@ -82,7 +83,6 @@ export function useCardFlights(
   client: GameClient | null,
   youId: string,
   sourcesRef: FlightSourcesRef,
-  ownCardCount = 0,
   /** Playback-speed multiplier for the lab's slow-motion toggle (4 = 0.25×). */
   timeScale = 1,
 ): CardFlightsApi {
@@ -255,8 +255,8 @@ export function useCardFlights(
   }, [active, sourcesRef]);
 
   const landings = useMemo(
-    () => deriveFlightLandings(state, youId, ownCardCount),
-    [state, youId, ownCardCount],
+    () => deriveFlightLandings(state, youId),
+    [state, youId],
   );
 
   return { flights: active, impacts, landings, dismiss, land, pushEvent };

@@ -63,7 +63,7 @@ describe("card flight queue (Step 2 polish)", () => {
     expect(deriveFlightLandings(state, "you").busy).toBe(false);
   });
 
-  it("keeps a multi-flight event batch together and holds queued landings hidden", () => {
+  it("hides a queued queen-swap slot and reports incoming penalty newSlot flights per player", () => {
     const active = entriesFor(
       { type: "cardDiscarded", playerId: "maya", rank: "9", suit: "S", cardIndex: null },
       1,
@@ -97,23 +97,61 @@ describe("card flight queue (Step 2 polish)", () => {
     expect(deriveFlightLandings(state, "you").ownSlots.has(2)).toBe(true);
   });
 
-  it("hides the viewer's newest slot while a penalty flight is incoming", () => {
+  it("reports incoming penalty newSlot flights per player instead of hiding an existing own slot", () => {
     const ownPenalty = entriesFor(
       { type: "penaltyAdded", playerId: "you" },
       1,
     );
-    let state = push(EMPTY_FLIGHT_QUEUE, ownPenalty);
-    expect(deriveFlightLandings(state, "you", 7).ownSlots.has(6)).toBe(true);
-    expect(deriveFlightLandings(state, "you", 0).ownSlots.size).toBe(0);
-
-    // Another player's penalty never hides one of the viewer's slots.
-    state = flightQueueReducer(state, { type: "dismiss", id: 1 });
     const otherPenalty = entriesFor(
       { type: "penaltyAdded", playerId: "maya" },
       2,
     );
+    let state = push(EMPTY_FLIGHT_QUEUE, ownPenalty);
     state = push(state, otherPenalty);
-    expect(deriveFlightLandings(state, "you", 4).ownSlots.size).toBe(0);
+    const landings = deriveFlightLandings(state, "you");
+    // `newSlot` never hides an existing slot; the hand defers the appended
+    // card itself and probes the future slot until landing.
+    expect(landings.ownSlots.size).toBe(0);
+    expect(landings.newSlotFlightsByPlayer.get("you")).toBe(1);
+    expect(landings.newSlotFlightsByPlayer.get("maya")).toBe(1);
+    expect(landings.busy).toBe(true);
+
+    state = flightQueueReducer(state, { type: "dismiss", id: 1 });
+    expect(deriveFlightLandings(state, "you").newSlotFlightsByPlayer.get("you")).toBeUndefined();
+    expect(deriveFlightLandings(state, "you").newSlotFlightsByPlayer.get("maya")).toBe(1);
+
+    // Two queued penalties for one player count as two incoming cards.
+    const queuedOwn = entriesFor(
+      { type: "penaltyAdded", playerId: "you" },
+      3,
+    );
+    state = push(state, queuedOwn);
+    const counted = deriveFlightLandings(state, "you");
+    expect(counted.newSlotFlightsByPlayer.get("you")).toBe(1);
+  });
+
+  it("counts queued penalty flights for the same player together", () => {
+    const first = entriesFor(
+      { type: "penaltyAdded", playerId: "you" },
+      1,
+    );
+    const second = entriesFor(
+      { type: "penaltyAdded", playerId: "you" },
+      2,
+    );
+    let state = push(EMPTY_FLIGHT_QUEUE, first);
+    state = push(state, second);
+    expect(
+      deriveFlightLandings(state, "you").newSlotFlightsByPlayer.get("you"),
+    ).toBe(2);
+    state = flightQueueReducer(state, { type: "dismiss", id: 1 });
+    expect(
+      deriveFlightLandings(state, "you").newSlotFlightsByPlayer.get("you"),
+    ).toBe(1);
+    state = flightQueueReducer(state, { type: "dismiss", id: 2 });
+    expect(
+      deriveFlightLandings(state, "you").newSlotFlightsByPlayer.get("you"),
+    ).toBeUndefined();
   });
 
   it("ignores empty pushes and dismisses for unknown ids", () => {
@@ -121,9 +159,11 @@ describe("card flight queue (Step 2 polish)", () => {
     expect(state).toBe(EMPTY_FLIGHT_QUEUE);
     state = flightQueueReducer(state, { type: "dismiss", id: 99 });
     expect(state).toBe(EMPTY_FLIGHT_QUEUE);
-    expect(deriveFlightLandings(state, "you")).toEqual({
+    const landings = deriveFlightLandings(state, "you");
+    expect(landings).toEqual({
       discard: false,
       ownSlots: new Set<number>(),
+      newSlotFlightsByPlayer: new Map<string, number>(),
       busy: false,
     });
   });
