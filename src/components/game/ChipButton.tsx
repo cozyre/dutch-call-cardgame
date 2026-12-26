@@ -1,6 +1,7 @@
 "use client";
 
 import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { audioManager } from "@/lib/audio/audioManager";
 import { cn } from "@/lib/format";
 
 type ChipVariant = "primary" | "secondary" | "accent";
@@ -28,11 +29,16 @@ export function ChipButton({
   className,
   children,
   type = "button",
+  onClick,
   ...props
 }: ChipButtonProps) {
   return (
     <button
       type={type}
+      onClick={(event) => {
+        audioManager.playSfx("buttonClick");
+        onClick?.(event);
+      }}
       className={cn(
         "inline-flex min-h-11 shrink-0 items-center justify-center rounded-pill px-3.5 text-label font-semibold",
         "transition-[filter,background-color,border-color,opacity] duration-150 motion-reduce:transition-none",

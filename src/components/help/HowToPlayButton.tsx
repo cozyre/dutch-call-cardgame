@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
+import { audioManager } from "@/lib/audio/audioManager";
 import { cn } from "@/lib/format";
 import { HowToPlayDialog } from "./HowToPlayDialog";
 
@@ -37,6 +38,7 @@ export function HowToPlayButton({
   const previouslyFocused = useRef<HTMLElement | null>(null);
 
   function openDialog() {
+    audioManager.playSfx("buttonClick");
     previouslyFocused.current =
       document.activeElement instanceof HTMLElement
         ? document.activeElement

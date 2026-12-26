@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { audioManager } from "@/lib/audio/audioManager";
 import { cn } from "@/lib/format";
 import { useLiveText } from "@/i18n/use-live-text";
 import { StepperButton } from "./StepperButton";
@@ -105,6 +106,7 @@ export function SettingsPanel({
 
   function choose(key: DifficultyPreset | "custom") {
     if (!isHost) return;
+    audioManager.playSfx("buttonClick");
     if (key === "custom") {
       onCustom();
     } else {

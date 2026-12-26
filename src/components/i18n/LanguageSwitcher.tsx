@@ -18,6 +18,7 @@ import {
   localeCookie,
   type AppLocale,
 } from "@/i18n/config";
+import { audioManager } from "@/lib/audio/audioManager";
 import { cn } from "@/lib/format";
 
 interface LanguageSwitcherProps {
@@ -78,6 +79,7 @@ export function LanguageSwitcher({
   }
 
   function choose(next: AppLocale) {
+    audioManager.playSfx("buttonClick");
     setOpen(false);
     change(next);
     triggerRef.current?.focus();
@@ -134,7 +136,10 @@ export function LanguageSwitcher({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
-        onClick={() => setOpen((wasOpen) => !wasOpen)}
+        onClick={() => {
+          audioManager.playSfx("buttonClick");
+          setOpen((wasOpen) => !wasOpen);
+        }}
         onKeyDown={handleTriggerKeyDown}
         className={cn(
           "inline-flex h-12 items-center justify-between gap-2 rounded-pill border border-glaze/30 bg-raised pl-3 pr-2.5",

@@ -11,6 +11,7 @@ import {
   FOCUS_ENTERING_REDUCED_MS,
 } from "@/components/card/card-motion";
 import type { GameView } from "@/game/types";
+import { audioManager } from "@/lib/audio/audioManager";
 import { useMessageFormatter } from "@/i18n/use-message";
 import { useLiveText } from "@/i18n/use-live-text";
 import { messageId } from "@/i18n/messages";
@@ -196,6 +197,12 @@ export function DrawnCardFocus({
   }, [phase, reduced, layout, tiltX, tiltY]);
 
   const settle = useCallback(() => setPhase("open"), []);
+  const flipSoundPlayed = useRef(false);
+  useEffect(() => {
+    if (!playEntrance || flipSoundPlayed.current) return;
+    flipSoundPlayed.current = true;
+    audioManager.playSfx("cardFlip");
+  }, [playEntrance]);
   const settled = phase === "open";
   const controlsDisabled = busy || !settled;
   const selected = view.selectedIndex !== null;

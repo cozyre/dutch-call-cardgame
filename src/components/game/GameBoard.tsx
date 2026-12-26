@@ -9,6 +9,8 @@ import { UNKNOWN_NAME, type UiMessage } from "@/i18n/messages";
 import { useMessageFormatter } from "@/i18n/use-message";
 import type { Action, GameEvent, GameView, Target } from "@/game/types";
 import type { LobbyView } from "@/server/protocol";
+import { audioManager } from "@/lib/audio/audioManager";
+import { useGameSounds } from "@/hooks/useGameSounds";
 import { cn } from "@/lib/format";
 import { ActivityDrawer } from "./ActivityDrawer";
 import { CenterPiles } from "./CenterPiles";
@@ -150,6 +152,8 @@ export function GameBoard({
           shuffleMs: dealSchedule.introMs,
         }
       : null;
+
+  useGameSounds({ client, view, dealActive });
 
   /* ------------------------------------------------------------ */
   /* card flights                                                  */
@@ -363,6 +367,7 @@ export function GameBoard({
       if (error.code === "STALE_VIEW" && Date.now() - lastOwnBurnAt.current < 2_000) {
         return;
       }
+      audioManager.playSfx("invalidMove");
       pushToast(errorMessage(error.code), "danger");
     });
     const unsubscribeStatus = client.onStatus(setStatus);
@@ -720,6 +725,9 @@ function GameSurface({
    */
   const toggleQueenTarget = (target: Target) => {
     if (locked) return;
+    const already = queenPicks.some((pick) => isSameSlot(pick, target));
+    if (!already && queenPicks.length >= 2) return;
+    audioManager.playSfx("cardSelect");
     setQueenPicks((picks) => {
       if (picks.some((pick) => isSameSlot(pick, target))) {
         return picks.filter((pick) => !isSameSlot(pick, target));
@@ -739,6 +747,7 @@ function GameSurface({
       case "setupPeek":
       case "awaitPeek": {
         if (locked || view.myPeekTokens <= 0 || peeked.has(index)) return;
+        audioManager.playSfx("cardSelect");
         setPeeked((slots) => new Set(slots).add(index));
         send({ type: "peek", cardIndex: index });
         return;
@@ -747,6 +756,7 @@ function GameSurface({
         // Locked while an action is pending or while the drawn card is
         // still flying to focus (no double taps mid-animation).
         if (!mine || locked) return;
+        audioManager.playSfx("cardSelect");
         // The selected slot is server-held, so the same tap clears it.
         if (view.selectedIndex === index) {
           send({ type: "clearSelection" });

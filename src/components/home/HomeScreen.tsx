@@ -6,9 +6,12 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { MotionConfig, motion } from "motion/react";
 import { Button } from "@/components/ui/Button";
+import { AudioControls } from "@/components/audio/AudioControls";
 import { LanguageSwitcher } from "@/components/i18n/LanguageSwitcher";
 import { TextField } from "@/components/ui/TextField";
 import { Card, type CardFaceValue } from "@/components/card/Card";
+import { audioManager } from "@/lib/audio/audioManager";
+import { useMusic } from "@/hooks/useAudio";
 import {
   CARD_HERO_DEAL_TRANSITION,
   CARD_HERO_FLIP_DELAY_S,
@@ -39,6 +42,7 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
   const [nameError, setNameError] = useState<UiMessage | null>(null);
   const [error, setError] = useState<UiMessage | null>(null);
   const [pending, setPending] = useState<"create" | "join" | null>(null);
+  useMusic("menu");
   const errorText = error ? format(error) : "";
   const liveError = useLiveText(
     error ? messageId(error) : "home-error:none",
@@ -54,6 +58,7 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
     setError(null);
     const trimmed = name.trim();
     if (!trimmed) {
+      audioManager.playSfx("invalidMove");
       setNameError({ key: "Home.errors.enterName" });
       return;
     }
@@ -63,6 +68,7 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
       const session = await client.createRoom(trimmed);
       router.push(`/room/${session.code}`);
     } catch (caught) {
+      audioManager.playSfx("invalidMove");
       const failure = caught as GameError;
       setError(
         failure.code ? errorMessage(failure.code) : { key: "Home.errors.create" },
@@ -77,11 +83,13 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
     setError(null);
     const trimmed = name.trim();
     if (!trimmed) {
+      audioManager.playSfx("invalidMove");
       setNameError({ key: "Home.errors.enterName" });
       return;
     }
     const code = normaliseRoomCode(roomCode);
     if (code.length !== 6) {
+      audioManager.playSfx("invalidMove");
       setError({ key: "Home.errors.roomCode" });
       return;
     }
@@ -91,6 +99,7 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
       const session = await client.joinRoom(code, trimmed);
       router.push(`/room/${session.code}`);
     } catch (caught) {
+      audioManager.playSfx("invalidMove");
       const failure = caught as GameError;
       setError(
         failure.code ? errorMessage(failure.code) : { key: "Home.errors.join" },
@@ -107,8 +116,9 @@ export function HomeScreen({ initialRoomCode = "" }: HomeScreenProps) {
       <main className="relative mx-auto flex min-h-dvh w-full max-w-[1200px] flex-col px-6 py-10 md:items-center md:py-8 xl:items-start xl:px-0 min-[1440px]:py-0">
         <DesktopHero />
 
-        <div className="absolute right-6 top-10 z-20 xl:right-0">
+        <div className="absolute right-6 top-10 z-20 flex items-center gap-2 xl:right-0">
           <LanguageSwitcher />
+          <AudioControls />
         </div>
 
         <div className="flex w-full flex-col md:my-auto md:w-[482px]">

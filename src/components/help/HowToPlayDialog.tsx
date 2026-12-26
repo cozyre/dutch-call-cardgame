@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
+import { audioManager } from "@/lib/audio/audioManager";
 import {
   HelpAbilitiesVisual,
   HelpDutchVisual,
@@ -65,7 +66,10 @@ export function HowToPlayDialog({ onClose }: HowToPlayDialogProps) {
             ref={closeRef}
             type="button"
             aria-label={t("close")}
-            onClick={() => dialogRef.current?.close()}
+            onClick={() => {
+              audioManager.playSfx("buttonClick");
+              dialogRef.current?.close();
+            }}
             className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-pill text-glaze transition-colors motion-reduce:transition-none hover:bg-tile/5 hover:text-tile focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oranje"
           >
             <CloseIcon />

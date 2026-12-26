@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Bricolage_Grotesque, Fraunces, Noto_Sans_SC } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
+import { AudioProvider } from "@/components/audio/AudioProvider";
 import { htmlLang, type AppLocale } from "@/i18n/config";
 import "./globals.css";
 
@@ -45,7 +46,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="flex min-h-full flex-col bg-ink text-tile">
         <NextIntlClientProvider locale={locale} messages={messages}>
-          {children}
+          <AudioProvider>{children}</AudioProvider>
         </NextIntlClientProvider>
       </body>
     </html>

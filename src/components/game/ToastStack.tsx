@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
+import { audioManager } from "@/lib/audio/audioManager";
 import { cn } from "@/lib/format";
 import { messageId } from "@/i18n/messages";
 import { useLiveText } from "@/i18n/use-live-text";
@@ -39,7 +40,10 @@ function ToastRow({
     <div className="pointer-events-auto max-w-[min(360px,calc(100vw-24px))]">
       <button
         type="button"
-        onClick={() => onDismiss(toast.id)}
+        onClick={() => {
+          audioManager.playSfx("buttonClick");
+          onDismiss(toast.id);
+        }}
         aria-label={t("dismissNotification", { message: text })}
         className={cn(
           "flex min-h-11 w-full items-center gap-2 rounded-panel border bg-raised px-4 py-2.5 text-left text-label text-tile shadow-lg shadow-ink/60",

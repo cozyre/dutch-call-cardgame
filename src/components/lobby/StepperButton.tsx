@@ -1,3 +1,4 @@
+import { audioManager } from "@/lib/audio/audioManager";
 import { cn } from "@/lib/format";
 
 interface StepperButtonProps {
@@ -19,7 +20,10 @@ export function StepperButton({
       type="button"
       aria-label={label}
       disabled={disabled}
-      onClick={onClick}
+      onClick={() => {
+        audioManager.playSfx("buttonClick");
+        onClick();
+      }}
       className={cn(
         "flex h-12 w-12 items-center justify-center rounded-pill border-[1.5px] border-glaze/28 text-body text-tile",
         "transition-colors motion-reduce:transition-none hover:bg-tile/5",
