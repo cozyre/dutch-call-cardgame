@@ -1020,19 +1020,17 @@ function GameSurface({
                 </p>
               ) : null}
             </div>
-            {/* Keep the full hand laid out as flight targets, but invisible (and
-                inert) until the whole deal gesture finishes. */}
             <motion.div
               data-own-hand
               className={cn(
                 "relative mt-1.5 flex justify-center md:mt-2.5",
                 ownLayoutCount > 20 && "max-h-[42dvh] overflow-y-auto",
               )}
-              inert={dealUi !== null ? true : undefined}
-              aria-hidden={dealUi !== null ? true : undefined}
-              initial={false}
-              animate={{ opacity: dealUi !== null ? 0 : 1 }}
-              transition={{ duration: 0 }}
+              initial={dealUi?.reduced ? { opacity: 0 } : false}
+              animate={{ opacity: 1 }}
+              transition={{
+                duration: dealUi?.reduced ? dealUi.fadeMs / 1000 : 0,
+              }}
             >
               <PlayerGrid
                 playerId={view.youId}

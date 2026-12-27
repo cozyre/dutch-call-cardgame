@@ -22,6 +22,13 @@ Running document for every change after the v1 baseline. The architecture contra
 
 ## Change log
 
+### 2026-12-27 — Own deal hand mirrors the opponent fan
+
+- Replaced the whole-hand hide from the previous entry: `GameBoard` and `/dev/cards` now keep `data-own-hand` visible during the deal again, restoring the reduced-motion fade for the wrapper.
+- Own hand now follows the same visual language as `OpponentFan`: the full final grid is reserved from the first frame, undealt slots show the dashed placeholder outlines from `pendingSelfSlots`, and each landing replaces its outline with a face-down card. Inputs remain locked through `locked` / `dealActive`.
+- Added `CardSlot.disableTransition` (set for every deal slot while `pendingSlots` is present) to disable the 150 ms opacity/box-shadow transition, so a landed card appears on the same frame its outline is replaced instead of fading in; the transition returns once the deal is over.
+- No schedule, view, protocol, or audio changes. `npm run test` 366 pass / 28 files; `npx tsc --noEmit` and targeted `eslint` clean.
+
 ### 2026-12-27 — Hide the own hand until the deal animation finishes
 
 - The viewer's `data-own-hand` wrapper in `GameBoard` stays mounted and laid out (so deal flights still measure their target slots) but is `opacity: 0`, `inert` and `aria-hidden` for the entire active deal. Landed own cards no longer appear one by one, and the dashed pending-slot outlines are hidden with them. At `dealUi === null` (after the last landing + landing pause) the complete hand appears together.

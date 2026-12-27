@@ -763,15 +763,12 @@ export function CardPlayground() {
                 </p>
               )}
             </div>
-            {/* Own hand is a hidden flight target until the deal finishes. */}
             <motion.div
               data-own-hand
               className="relative mt-1.5 flex justify-center md:mt-2.5"
-              inert={dealActive ? true : undefined}
-              aria-hidden={dealActive ? true : undefined}
-              initial={false}
-              animate={{ opacity: dealActive ? 0 : 1 }}
-              transition={{ duration: 0 }}
+              initial={reducedDealFadeMs > 0 ? { opacity: 0 } : false}
+              animate={{ opacity: 1 }}
+              transition={{ duration: reducedDealFadeMs / 1000 }}
             >
               <PlayerGrid
                 playerId="you"

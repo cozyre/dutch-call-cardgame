@@ -128,6 +128,7 @@ export function PlayerGrid({
           }
           wrong={entry.index === wrongIndex}
           hidden={pending || (hiddenSlots?.has(entry.index) ?? false)}
+          disableTransition={pendingSlots !== undefined}
           layout
         />
       </div>,
