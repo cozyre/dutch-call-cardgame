@@ -14,13 +14,19 @@ Running document for every change after the v1 baseline. The architecture contra
 ## Verified baseline
 
 - **Stage:** v1.2 shipped (Phases 0–7 complete) + board overlay/card-flight follow-up + practice upgrade/table copy (2026-12-16) + bot pace/announcement/timer follow-up (2026-12-17) + Tailwind-authored motion ruleset (2026-12-17) + **Phase 8 Step 1 (Motion card animation, 2026-12-19, branch `dev`)** + **Phase 8 Step 2 (Motion card flights + 2026-12-20 polish, branch `dev`)** + **Phase 8 Steps 3–5 (hand gap close, correct-guess impact, penalty draw, 2026-12-24, branch `dev`)** + **Motion layout fixes (deal hide, deferred penalty cards + landing probes, full-impact gap hold, 2026-12-25, branch `dev`)** + **Audio (SFX + music wiring + controls, 2026-12-26, branch `dev`)**.
-- **Tests:** 363 vitest cases pass across 28 files.
+- **Tests:** 366 vitest cases pass across 28 files.
 - **Checks:** `npx tsc --noEmit` clean · `npm test` (363 pass) clean · `npm run lint` clean · `npm run build` clean (`/dev/cards` emitted as a route) · `npm run bench` (1000 games, 0 invariant violations) clean · `npm run sim` (5/5, 0 leaks) clean.
 - **Uncommitted state:** branch `dev`; the 2026-12-26 audio change (including `package.json`/`package-lock.json` with `howler` + `@types/howler`) is committed alongside the existing tree. The music paths are wired but `public/audio/music/` is still empty by design.
 
 ---
 
 ## Change log
+
+### 2026-12-27 — Hide the own hand until the deal animation finishes
+
+- The viewer's `data-own-hand` wrapper in `GameBoard` stays mounted and laid out (so deal flights still measure their target slots) but is `opacity: 0`, `inert` and `aria-hidden` for the entire active deal. Landed own cards no longer appear one by one, and the dashed pending-slot outlines are hidden with them. At `dealUi === null` (after the last landing + landing pause) the complete hand appears together.
+- `/dev/cards` replay uses the same rule via its `dealActive` flag, so the motion lab matches the real board.
+- No schedule or protocol changes. `npm run test` 366 pass / 28 files; `npx tsc --noEmit`, `npm run lint`, and `npm run build` clean.
 
 ### 2026-12-27 — Deal sound stretched across the flight window
 
