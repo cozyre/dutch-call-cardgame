@@ -34,6 +34,32 @@ type CurrentMusic = {
   gain: number;
 };
 
+type SfxWindow = {
+  /** Wait before starting, in ms from now. */
+  delayMs: number;
+  /** Total time from sound start to forced stop, in ms. */
+  durationMs: number;
+};
+
+/**
+ * Playback rate that makes a clip of `nativeDurationMs` fill `targetDurationMs`.
+ * Returns null when either duration is unusable (zero/negative/non-finite).
+ */
+export function sfxPlaybackRate(
+  nativeDurationMs: number,
+  targetDurationMs: number,
+): number | null {
+  if (
+    !Number.isFinite(nativeDurationMs) ||
+    nativeDurationMs <= 0 ||
+    !Number.isFinite(targetDurationMs) ||
+    targetDurationMs <= 0
+  ) {
+    return null;
+  }
+  return nativeDurationMs / targetDurationMs;
+}
+
 class AudioManager {
   private settings: AudioSettings = DEFAULT_AUDIO_SETTINGS;
   private listeners = new Set<Listener>();
@@ -131,6 +157,67 @@ class AudioManager {
     if (def.rateVariance) {
       howl.rate(1 + (Math.random() * 2 - 1) * def.rateVariance, soundId);
     }
+  };
+
+  /**
+   * Play an SFX across a fixed window, stretching/compressing it with Howler's
+   * `rate()` so it starts at `delayMs` and finishes at the window's end.
+   * Returns an idempotent cancel/stop callback for unmounts and aborted deals.
+   */
+  playSfxWindow = (id: SfxId, timing: SfxWindow): (() => void) => {
+    if (typeof window === "undefined") return () => {};
+    let cancelled = false;
+    let playingHowl: Howl | null = null;
+    let soundId: number | null = null;
+    let stopTimer: number | null = null;
+    const delayMs = Math.max(0, timing.delayMs);
+    const endAt = performance.now() + delayMs + Math.max(0, timing.durationMs);
+
+    const startTimer = window.setTimeout(() => {
+      if (
+        cancelled ||
+        !this.initialized ||
+        !this.unlocked ||
+        this.settings.muted ||
+        !this.howlerModule
+      ) {
+        return;
+      }
+      const def: SfxDef = SFX[id];
+      const howl = this.sfx.get(id);
+      const remainingMs = endAt - performance.now();
+      if (!howl || howl.state() !== "loaded" || remainingMs <= 0) return;
+
+      const started = howl.play();
+      if (typeof started !== "number") return;
+      playingHowl = howl;
+      soundId = started;
+      howl.volume((def.volume ?? 1) * this.settings.sfxVolume, started);
+
+      const rate = sfxPlaybackRate(howl.duration() * 1000, remainingMs);
+      if (rate !== null) howl.rate(rate, started);
+
+      // The rate should exhaust the clip at the deadline; this hard stop
+      // guards against codec/timer drift so the sound never tails past it.
+      stopTimer = window.setTimeout(() => {
+        stopTimer = null;
+        if (playingHowl && soundId !== null) {
+          playingHowl.stop(soundId);
+        }
+        playingHowl = null;
+        soundId = null;
+      }, remainingMs);
+    }, delayMs);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(startTimer);
+      if (stopTimer !== null) window.clearTimeout(stopTimer);
+      stopTimer = null;
+      if (playingHowl && soundId !== null) playingHowl.stop(soundId);
+      playingHowl = null;
+      soundId = null;
+    };
   };
 
   /* ---------- Music ---------- */

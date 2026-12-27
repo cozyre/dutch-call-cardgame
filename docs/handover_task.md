@@ -22,6 +22,13 @@ Running document for every change after the v1 baseline. The architecture contra
 
 ## Change log
 
+### 2026-12-27 — Deal sound stretched across the flight window
+
+- `dealSoundTiming(schedule)` in `src/components/game/deal-schedule.ts` returns the sound window: starts at the first card's `startAt` (after the draw-pile intro) and runs to `schedule.endAt`; reduced motion spans the fade from `0`.
+- `AudioManager.playSfxWindow(id, { delayMs, durationMs })` delays playback, computes `rate = clipDuration / remainingWindow` via `sfxPlaybackRate`, applies Howler `rate()` without random variance, and schedules a hard stop at the deadline. It returns a cancel callback that clears both timers and stops an in-flight instance.
+- `useGameSounds` now takes the active `DealSchedule | null` instead of `dealActive`; the shuffle is scheduled from `dealSoundTiming` and cancelled when the deal aborts/unmounts. Turn-start deferral still keys off whether a deal is active.
+- Tests: `deal-schedule.test.ts` covers the normal + reduced windows; `audio.test.ts` covers rate calculation and invalid durations. `npm run test` 366 pass / 28 files; targeted `eslint` + `npx tsc --noEmit` clean.
+
 ### 2026-12-26 — Audio: SFX + music manager, controls, event wiring
 
 Client-only audio landed per `docs/audio.md`; game rules/engine/server untouched.

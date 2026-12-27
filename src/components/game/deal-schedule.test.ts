@@ -12,6 +12,7 @@ import {
   dealDisplayView,
   dealEventTimes,
   dealSnapshotAt,
+  dealSoundTiming,
 } from "./deal-schedule";
 
 function makeView(options: {
@@ -171,6 +172,20 @@ describe("deal-at-start schedule (Step 6)", () => {
     expect(done.drawCount).toBe(schedule.finalDrawCount);
     expect(done.pendingSelfSlots.size).toBe(0);
     expect(done.active).toEqual([]);
+  });
+
+  it("aligns the deal sound with the first flight and the end of the gesture", () => {
+    const schedule = buildDealSchedule(makeView());
+    const timing = dealSoundTiming(schedule);
+    expect(timing.delayMs).toBe(schedule.cards[0]!.startAt);
+    expect(timing.delayMs).toBe(DEAL_INTRO_MS);
+    expect(timing.delayMs + timing.durationMs).toBe(schedule.endAt);
+
+    const reduced = buildDealSchedule(makeView(), { reduced: true });
+    expect(dealSoundTiming(reduced)).toEqual({
+      delayMs: 0,
+      durationMs: reduced.endAt,
+    });
   });
 
   it("includes every timer instant exactly once and ends at endAt", () => {

@@ -2,7 +2,11 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { GameEvent } from "@/game/types";
-import { DEFAULT_AUDIO_SETTINGS, normaliseSettings } from "./audioManager";
+import {
+  DEFAULT_AUDIO_SETTINGS,
+  normaliseSettings,
+  sfxPlaybackRate,
+} from "./audioManager";
 import { drawSfxId, gameOverSfxId, sfxForGameEvent } from "./sound-map";
 import { MUSIC, SFX } from "./sounds";
 
@@ -108,6 +112,22 @@ describe("game event → sound mapping", () => {
     ];
     expect(gameOverSfxId(standings, "p2")).toBe("gameWin");
     expect(gameOverSfxId(standings, "p1")).toBe("gameLose");
+  });
+});
+
+describe("timed SFX playback", () => {
+  it("computes the rate that fits a clip to its animation window", () => {
+    // 930 ms shuffle stretched across a 2.06 s deal window.
+    expect(sfxPlaybackRate(930, 2060)).toBeCloseTo(0.4515, 3);
+    expect(sfxPlaybackRate(930, 930)).toBe(1);
+    expect(sfxPlaybackRate(930, 465)).toBe(2);
+  });
+
+  it("rejects unusable durations", () => {
+    expect(sfxPlaybackRate(0, 1000)).toBeNull();
+    expect(sfxPlaybackRate(930, 0)).toBeNull();
+    expect(sfxPlaybackRate(Number.NaN, 1000)).toBeNull();
+    expect(sfxPlaybackRate(930, Number.POSITIVE_INFINITY)).toBeNull();
   });
 });
 

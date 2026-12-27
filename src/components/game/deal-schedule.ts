@@ -216,6 +216,28 @@ export function buildDealSchedule(
   };
 }
 
+/**
+ * Window in which the deal sound should play. It starts with the first card
+ * flight (after the draw-pile intro) and ends with the whole deal gesture.
+ * Reduced motion has no flights, so it spans the fade instead.
+ */
+export function dealSoundTiming(schedule: DealSchedule): {
+  delayMs: number;
+  durationMs: number;
+} {
+  if (schedule.reduced || schedule.cards.length === 0) {
+    return { delayMs: 0, durationMs: schedule.endAt };
+  }
+  const firstFlight = schedule.cards.reduce(
+    (earliest, card) => Math.min(earliest, card.startAt),
+    Number.POSITIVE_INFINITY,
+  );
+  return {
+    delayMs: firstFlight,
+    durationMs: Math.max(0, schedule.endAt - firstFlight),
+  };
+}
+
 /** Ordered timer instants at which the deal snapshot changes. */
 export function dealEventTimes(schedule: DealSchedule): number[] {
   const times = new Set<number>([0, schedule.endAt]);

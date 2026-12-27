@@ -5,6 +5,10 @@ import type { GameClient } from "@/lib/client/game-client";
 import type { GameView } from "@/game/types";
 import { audioManager } from "@/lib/audio/audioManager";
 import { gameOverSfxId, sfxForGameEvent } from "@/lib/audio/sound-map";
+import {
+  dealSoundTiming,
+  type DealSchedule,
+} from "@/components/game/deal-schedule";
 
 /**
  * All state-driven table sounds live here, mounted once by `GameBoard`.
@@ -14,18 +18,19 @@ import { gameOverSfxId, sfxForGameEvent } from "@/lib/audio/sound-map";
  *   player's action is audible, matching the card flights.
  * - State sounds fire on changes only, never on initial mount or during
  *   render; refs keep StrictMode's double effects from double-playing.
- * - The deal-start shuffle plays from `dealActive` (not the `gameStarted`
- *   event) because the first `gameStarted` can arrive before `GameBoard`
- *   mounts, while rematches keep it mounted.
+ * - The deal-start shuffle plays from the active `DealSchedule` (not the
+ *   `gameStarted` event) because the first `gameStarted` can arrive before
+ *   `GameBoard` mounts, while rematches keep it mounted. Its window starts
+ *   with the first card flight and ends with the deal gesture.
  */
 export function useGameSounds({
   client,
   view,
-  dealActive,
+  dealSchedule,
 }: {
   client: GameClient | null;
   view: GameView;
-  dealActive: boolean;
+  dealSchedule: DealSchedule | null;
 }) {
   useEffect(() => {
     if (!client) return;
@@ -36,12 +41,11 @@ export function useGameSounds({
     });
   }, [client]);
 
-  const previousDeal = useRef(false);
+  const dealActive = dealSchedule !== null;
   useEffect(() => {
-    const wasDealing = previousDeal.current;
-    previousDeal.current = dealActive;
-    if (dealActive && !wasDealing) audioManager.playSfx("shuffle");
-  }, [dealActive]);
+    if (!dealSchedule) return;
+    return audioManager.playSfxWindow("shuffle", dealSoundTiming(dealSchedule));
+  }, [dealSchedule]);
 
   const previousTurn = useRef<string | null>(view.turnPlayerId);
   const pendingTurn = useRef(false);

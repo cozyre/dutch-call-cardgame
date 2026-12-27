@@ -153,7 +153,7 @@ export function GameBoard({
         }
       : null;
 
-  useGameSounds({ client, view, dealActive });
+  useGameSounds({ client, view, dealSchedule });
 
   /* ------------------------------------------------------------ */
   /* card flights                                                  */
