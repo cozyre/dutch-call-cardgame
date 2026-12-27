@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
+import { audioManager } from "@/lib/audio/audioManager";
 import { cn } from "@/lib/format";
 import { useMessageFormatter } from "@/i18n/use-message";
 import type { ToastItem } from "./game-ui";
@@ -49,8 +50,8 @@ export function ActivityList({
 
 /**
  * Desktop activity drawer: the larger-text event log (newest line `body`,
- * older rows `label`) that replaces the old fixed sidebar. Collapsed by
- * default with an unread count; the table stays the focus.
+ * older rows `label`). Collapsed by default with an unread count; the table
+ * stays the focus.
  */
 export function ActivityDrawer({ items }: { items: ToastItem[] }) {
   const t = useTranslations("Game.activity");
@@ -71,6 +72,7 @@ export function ActivityDrawer({ items }: { items: ToastItem[] }) {
               type="button"
               aria-label={t("close")}
               onClick={() => {
+                audioManager.playSfx("buttonClick");
                 setSeen(items.length);
                 setOpen(false);
               }}
@@ -101,6 +103,7 @@ export function ActivityDrawer({ items }: { items: ToastItem[] }) {
           aria-expanded={open}
           aria-haspopup="dialog"
           onClick={() => {
+            audioManager.playSfx("buttonClick");
             setSeen(items.length);
             setOpen((value) => !value);
           }}

@@ -4,10 +4,12 @@ import { useEffect, useState } from "react";
 import { CARD_FLIGHT_LIFETIME_MS } from "@/components/card/card-motion";
 import type { GameView, GridCardView } from "@/game/types";
 import type { CardImpact } from "./card-impact";
-import { addedSlotIndices, removedSlotIndex } from "./card-grid-holds";
+import {
+  GROWTH_FALLBACK_MS,
+  addedSlotIndices,
+  removedSlotIndex,
+} from "./card-grid-holds";
 
-/** Fallback timeout when a view change has no matching flight event yet. */
-const GROWTH_FALLBACK_MS = CARD_FLIGHT_LIFETIME_MS + 600;
 /**
  * Fallback when a correct-burn view change never gets its impact (e.g. the
  * flight was dropped because an anchor was missing). Generous enough for the
@@ -85,7 +87,7 @@ function asCards(ids: readonly string[]): { cardId: string }[] {
 }
 
 /**
- * Grid holds for the viewer (Phase 8, Steps 3–5, race-free animation):
+ * Grid holds for the viewer (race-free animation):
  *  - a removed slot (correct burn) stays reserved as a hidden placeholder
  *    for the whole correct-guess impact, then disappears so Motion slides
  *    the remaining cards together. The layout count keeps including the
@@ -161,7 +163,8 @@ export function useOwnGridHolds({
       if (growthHold !== null) setGrowthHold(null);
     } else {
       const heldBefore = growthHold?.cardIds ?? [];
-      let nextHeld = heldBefore.filter((id) => nextIds.includes(id));
+      const nextIdSet = new Set(nextIds);
+      let nextHeld = heldBefore.filter((id) => nextIdSet.has(id));
       let heldChanged = !sameIds(nextHeld, heldBefore);
 
       if (idsChanged) {
@@ -283,22 +286,26 @@ export function useOwnGridHolds({
   const layoutCount = displayedGrid.length + (gapSlot !== null ? 1 : 0);
 
   const landingProbes: OwnGridLandingProbe[] = [];
-  for (let offset = 0; offset < heldIds.length; offset += 1) {
-    const cardId = heldIds[offset]!;
-    const entry = grid.find((card) => card.cardId === cardId);
-    if (!entry) continue;
-    landingProbes.push({
-      cardId,
-      index: entry.index,
-      layoutCount: layoutCount + offset + 1,
-    });
+  if (heldIds.length > 0) {
+    const byId = new Map<string, GridCardView>();
+    for (const card of grid) byId.set(card.cardId, card);
+    for (let offset = 0; offset < heldIds.length; offset += 1) {
+      const cardId = heldIds[offset]!;
+      const entry = byId.get(cardId);
+      if (!entry) continue;
+      landingProbes.push({
+        cardId,
+        index: entry.index,
+        layoutCount: layoutCount + offset + 1,
+      });
+    }
   }
 
   return {
     displayedGrid,
     layoutCount,
     gapSlot,
-    hiddenSlots: new Set(landingOwnSlots),
+    hiddenSlots: landingOwnSlots,
     landingProbes,
   };
 }

@@ -10,7 +10,7 @@ import {
 } from "./card-impact";
 
 /**
- * Landing effects for Step 4 (correct burn) and Step 5 (penalty draw).
+ * Landing effects for correct burns and penalty draws.
  *
  * Correct: an expanding green radial wave (ring + soft gradient, scale
  * 0.3 → 3, opacity → 0 over ~700 ms) plus a green glow ring that holds ~600 ms
@@ -39,8 +39,8 @@ export function ImpactOverlay({
   const color = effect === "correct" ? "var(--color-success)" : "var(--color-danger)";
   const glow =
     effect === "correct"
-      ? "rgba(63, 207, 155, 0.75)"
-      : "rgba(255, 92, 108, 0.8)";
+      ? "color-mix(in srgb, var(--color-success) 75%, transparent)"
+      : "color-mix(in srgb, var(--color-danger) 80%, transparent)";
   const waveSize = Math.max(rect.width, rect.height, 48);
 
   return (
@@ -66,8 +66,9 @@ export function ImpactOverlay({
             marginTop: -waveSize / 2,
             borderColor: color,
             background:
-              "radial-gradient(circle, rgba(63, 207, 155, 0.5) 0%, rgba(63, 207, 155, 0) 70%)",
-            boxShadow: "0 0 18px rgba(63, 207, 155, 0.55)",
+              "radial-gradient(circle, color-mix(in srgb, var(--color-success) 50%, transparent) 0%, transparent 70%)",
+            boxShadow:
+              "0 0 18px color-mix(in srgb, var(--color-success) 55%, transparent)",
           }}
           initial={{ scale: 0.3, opacity: 0.9 }}
           animate={{ scale: 3, opacity: 0 }}

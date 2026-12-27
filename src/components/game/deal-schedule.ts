@@ -1,7 +1,16 @@
+import {
+  DEAL_END_PAUSE_MS,
+  DEAL_FLIGHT_MS,
+  DEAL_INTRO_MS,
+  DEAL_REDUCED_FADE_MS,
+  DEAL_REVEAL_MS,
+  DEAL_STAGGER_MS,
+  DEAL_TOTAL_BUDGET_MS,
+} from "@/components/card/card-motion";
 import type { GameView } from "@/game/types";
 
 /**
- * Game-start deal choreography (Phase 8, Step 6) — pure schedule helpers.
+ * Game-start deal choreography — pure schedule helpers.
  *
  * The board shells (GameBoard / CardPlayground) snapshot the new `GameView`
  * when the `gameStarted` event arrives, build a `DealSchedule`, and let a
@@ -16,24 +25,15 @@ import type { GameView } from "@/game/types";
  * existing opponent fan.
  */
 
-/** Draw-pile shuffle shake before the first card leaves (normal motion). */
-export const DEAL_INTRO_MS = 500;
-/** One card's flight from the draw pile to its hand/seat slot. */
-export const DEAL_FLIGHT_MS = 400;
-/** Default gap between consecutive card flights. */
-export const DEAL_STAGGER_MS = 80;
-/** Hold after the last card lands before the timer/turn indicator fades in. */
-export const DEAL_END_PAUSE_MS = 300;
-/** Fade-in of the timer / active-turn indicator when the deal finishes. */
-export const DEAL_REVEAL_MS = 260;
-/** Reduced motion: skip flights, fade the completed hands in together. */
-export const DEAL_REDUCED_FADE_MS = 300;
-/**
- * Target ceiling for the whole deal gesture (~2.5 s). The default 3-player
- * game (18 cards) fits with the full 80 ms stagger at ~2.56 s; larger counts
- * shrink the stagger to stay inside the budget.
- */
-export const DEAL_TOTAL_BUDGET_MS = 2_600;
+export {
+  DEAL_END_PAUSE_MS,
+  DEAL_FLIGHT_MS,
+  DEAL_INTRO_MS,
+  DEAL_REDUCED_FADE_MS,
+  DEAL_REVEAL_MS,
+  DEAL_STAGGER_MS,
+  DEAL_TOTAL_BUDGET_MS,
+};
 
 export interface DealCard {
   /** Unique within one deal: `playerId:cardIndex`. */
@@ -213,6 +213,28 @@ export function buildDealSchedule(
     selfCardCount: cardCounts[view.youId] ?? 0,
     cards,
     endAt,
+  };
+}
+
+/**
+ * Window in which the deal sound should play. It starts with the first card
+ * flight (after the draw-pile intro) and ends with the whole deal gesture.
+ * Reduced motion has no flights, so it spans the fade instead.
+ */
+export function dealSoundTiming(schedule: DealSchedule): {
+  delayMs: number;
+  durationMs: number;
+} {
+  if (schedule.reduced || schedule.cards.length === 0) {
+    return { delayMs: 0, durationMs: schedule.endAt };
+  }
+  const firstFlight = schedule.cards.reduce(
+    (earliest, card) => Math.min(earliest, card.startAt),
+    Number.POSITIVE_INFINITY,
+  );
+  return {
+    delayMs: firstFlight,
+    durationMs: Math.max(0, schedule.endAt - firstFlight),
   };
 }
 

@@ -41,12 +41,6 @@ interface PlayerGridProps {
    * until the impact hold releases, then the remaining cards slide together.
    */
   gapSlot?: number | null;
-  /**
-   * Deal-at-start (Step 6): slots whose card has not landed yet. The real
-   * `<Card>` stays mounted (hidden) with its opaque cardId while a faint
-   * empty-slot outline marks where the card is flying to.
-   */
-  pendingSlots?: ReadonlySet<number>;
   className?: string;
 }
 
@@ -72,7 +66,6 @@ export function PlayerGrid({
   wrongIndex = null,
   hiddenSlots,
   gapSlot = null,
-  pendingSlots,
   className,
 }: PlayerGridProps) {
   const t = useTranslations("Game.board");
@@ -94,7 +87,6 @@ export function PlayerGrid({
       );
     }
     const state = slotStates[entry.index] ?? "idle";
-    const pending = pendingSlots?.has(entry.index) ?? false;
     cells.push(
       <div
         key={entry.cardId}
@@ -108,13 +100,6 @@ export function PlayerGrid({
             "animate-wrong-shake motion-reduce:animate-none",
         )}
       >
-        {pending ? (
-          <div
-            aria-hidden="true"
-            data-card-placeholder
-            className="absolute inset-0 rounded-card border border-dashed border-glaze/30 bg-tile/[0.04]"
-          />
-        ) : null}
         <CardSlot
           card={entry}
           size={size}
@@ -127,7 +112,7 @@ export function PlayerGrid({
               : undefined
           }
           wrong={entry.index === wrongIndex}
-          hidden={pending || (hiddenSlots?.has(entry.index) ?? false)}
+          hidden={hiddenSlots?.has(entry.index) ?? false}
           layout
         />
       </div>,

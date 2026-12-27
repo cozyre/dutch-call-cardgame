@@ -13,6 +13,16 @@
       "dismissNotification": "Tutup notifikasi: {message}"
     }
   },
+  "Audio": {
+    "open": "Pengaturan audio",
+    "title": "Audio",
+    "mute": "Bisukan",
+    "unmute": "Nyalakan suara",
+    "music": "Musik",
+    "musicVolume": "Volume musik",
+    "sfx": "Efek suara",
+    "sfxVolume": "Volume efek suara"
+  },
   "Cards": {
     "faceDown": "Kartu tertutup",
     "faceLabel": "{rank} {suit}",

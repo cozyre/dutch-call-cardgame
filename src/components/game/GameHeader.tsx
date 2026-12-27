@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { AudioControls } from "@/components/audio/AudioControls";
 import { HowToPlayButton } from "@/components/help/HowToPlayButton";
 import { cn } from "@/lib/format";
 import { useMessageFormatter } from "@/i18n/use-message";
@@ -106,14 +107,15 @@ export function GameHeader({
       </div>
       {/* Mobile: right side of the bar; desktop: right beside the menu circle. */}
       <div
-        className="order-3 shrink-0 md:order-2"
+        className="order-3 flex shrink-0 items-center gap-1 md:order-2"
         inert={focusMode ? true : undefined}
       >
         <HowToPlayButton appearance="circle" iconOnly />
+        <AudioControls />
       </div>
       <div
         aria-hidden="true"
-        className="order-4 hidden shrink-0 md:block md:w-[104px]"
+        className="order-4 hidden shrink-0 md:block md:w-[156px]"
       />
     </header>
   );

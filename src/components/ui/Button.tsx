@@ -1,4 +1,5 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
+import { audioManager } from "@/lib/audio/audioManager";
 import { cn } from "@/lib/format";
 
 type ButtonVariant = "primary" | "secondary" | "ghost" | "accent";
@@ -6,6 +7,7 @@ type ButtonVariant = "primary" | "secondary" | "ghost" | "accent";
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   fullWidth?: boolean;
+  ref?: Ref<HTMLButtonElement>;
   children: ReactNode;
 }
 
@@ -27,11 +29,16 @@ export function Button({
   className,
   children,
   type = "button",
+  onClick,
   ...props
 }: ButtonProps) {
   return (
     <button
       type={type}
+      onClick={(event) => {
+        audioManager.playSfx("buttonClick");
+        onClick?.(event);
+      }}
       className={cn(
         "inline-flex h-[52px] items-center justify-center rounded-pill px-6 text-body font-medium",
         "transition-[filter,background-color,opacity] duration-150 motion-reduce:transition-none",

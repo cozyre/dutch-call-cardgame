@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/Button";
+import { AudioSettingsSection } from "@/components/audio/AudioControls";
 import { LanguageSwitcher } from "@/components/i18n/LanguageSwitcher";
+import { audioManager } from "@/lib/audio/audioManager";
 import { useLiveText } from "@/i18n/use-live-text";
 import type { ToastItem } from "./game-ui";
 import { ActivityList } from "./ActivityDrawer";
@@ -64,6 +66,7 @@ export function GameMenu({
   );
 
   function openMenu() {
+    audioManager.playSfx("buttonClick");
     setConfirmingLeave(false);
     setCopyState("idle");
     setFailedUrl("");
@@ -71,6 +74,7 @@ export function GameMenu({
   }
 
   function closeMenu() {
+    audioManager.playSfx("buttonClick");
     setOpen(false);
     window.requestAnimationFrame(() => triggerRef.current?.focus());
   }
@@ -181,6 +185,10 @@ export function GameMenu({
               <div className="my-4 h-px bg-glaze/20" />
 
               <LanguageSwitcher variant="row" />
+
+              <div className="my-4 h-px bg-glaze/20" />
+
+              <AudioSettingsSection />
 
               <div className="my-4 h-px bg-glaze/20" />
 

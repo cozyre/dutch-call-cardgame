@@ -1,11 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CARD_FLIGHT_LIFETIME_MS } from "@/components/card/card-motion";
 import type { GameView } from "@/game/types";
-
-/** Same fail-safe window as the own-hand growth hold. */
-const GROWTH_FALLBACK_MS = CARD_FLIGHT_LIFETIME_MS + 600;
+import { GROWTH_FALLBACK_MS } from "./card-grid-holds";
 
 interface SeenCounts {
   counts: Record<string, number>;
@@ -40,10 +37,9 @@ function sameRecord(
 }
 
 /**
- * Opponent-side companion to `useOwnGridHolds` (Phase 8, Steps 3–5 fix): a
- * penalty card increases an opponent's count-only projection immediately, but
- * the extra card/fan slot must not appear (or reflow the rail) until its
- * `newSlot` flight lands.
+ * Opponent-side companion to `useOwnGridHolds`: a penalty card increases an
+ * opponent's count-only projection immediately, but the extra card/fan slot
+ * must not appear (or reflow the rail) until its `newSlot` flight lands.
  *
  * Count increases are withheld on the first render after the view commits;
  * each landing of that player's `newSlot` flights releases one held card,
@@ -62,7 +58,7 @@ export function useOpponentGridHolds({
   phase: GameView["phase"];
   youId: string;
   incomingNewSlotFlightsByPlayer: ReadonlyMap<string, number>;
-  /** Change this token to drop holds without diffing (e.g. label reset). */
+  /** Change this token to drop holds without diffing (e.g. lab reset). */
   resetKey?: unknown;
 }): Readonly<Record<string, number>> {
   const [seen, setSeen] = useState<SeenCounts>(() => ({

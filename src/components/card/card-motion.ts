@@ -1,7 +1,7 @@
 import type { Transition } from "motion/react";
 
 /**
- * Shared card-motion tokens (Phase 8). These live in JS because Motion owns
+ * Shared card-motion tokens. These live in JS because Motion owns
  * the card choreography (3D flip, lift, focus flight, layout slides); the
  * Tailwind `--animate-*` tokens in `globals.css` still own the non-card
  * overlay motion (timer flash, wrong-shake, pop-in, …).
@@ -60,7 +60,7 @@ export const CARD_HERO_DEAL_TRANSITION: Transition = {
 /** Time a dealt card takes to settle before a delayed face-up flip starts. */
 export const CARD_HERO_FLIP_DELAY_S = 0.42;
 
-/** Discard / swap / opponent card flights (Phase 8, Step 2). */
+/** Discard / swap / opponent card flights. */
 export const CARD_FLIGHT_DURATION_S = 0.46;
 export const CARD_FLIGHT_LIFETIME_MS = 640;
 /** Reduced motion: a short ghost fade instead of a spatial throw. */
@@ -71,7 +71,7 @@ export const CARD_FLIGHT_REDUCED_LIFETIME_MS = CARD_FLIGHT_REDUCED_MS + 160;
 export const CARD_FLIGHT_STAGGER_MS = 60;
 
 /**
- * Hand gap-close (Phase 8, Step 3): the reserved slot stays open for the
+ * Hand gap-close: the reserved slot stays open for the
  * whole correct-guess impact, then disappears and Motion slides the hand shut.
  * Gap-closing / penalty-make-room layout slide (~250 ms).
  */
@@ -80,7 +80,7 @@ export const CARD_LAYOUT_TRANSITION: Transition = {
   ease: [0.2, 0.8, 0.2, 1],
 };
 
-/** Correct-guess landing effects (Phase 8, Step 4). */
+/** Correct-guess landing effects. */
 export const CARD_IMPACT_WAVE_MS = 700;
 /** Glow ring holds ~600 ms (120 ms fade-in + 600 ms hold + ~380 ms fade-out). */
 export const CARD_CORRECT_IMPACT_MS = 1_100;
@@ -92,7 +92,7 @@ export const CARD_IMPACT_GLOW_HOLD_MS = 600;
  */
 export const CARD_DISCARD_BUMP_MS = 260;
 
-/** Penalty-draw landing pulse (Phase 8, Step 5): 3 pulses then fade out. */
+/** Penalty-draw landing pulse: 3 pulses then fade out. */
 export const CARD_PENALTY_PULSE_MS = 1_500;
 export const CARD_PENALTY_IMPACT_MS = 1_800;
 
@@ -114,10 +114,28 @@ export const CARD_FLIGHT_TRANSITION: Transition = {
   ease: CARD_FLIGHT_EASE,
 };
 
-/** Game-start deal flight (Phase 8, Step 6): gentle arc, brief settle. */
+/** Game-start deal flight: gentle arc, brief settle. */
 export const DEAL_FLIGHT_EASE: [number, number, number, number] = [
   0.22, 0.8, 0.25, 1,
 ];
+/** Draw-pile shuffle shake before the first card leaves (normal motion). */
+export const DEAL_INTRO_MS = 500;
+/** One card's flight from the draw pile to its hand/seat slot. */
+export const DEAL_FLIGHT_MS = 400;
+/** Default gap between consecutive card flights. */
+export const DEAL_STAGGER_MS = 80;
+/** Hold after the last card lands before the timer/turn indicator fades in. */
+export const DEAL_END_PAUSE_MS = 300;
+/** Fade-in of the timer / active-turn indicator when the deal finishes. */
+export const DEAL_REVEAL_MS = 260;
+/** Reduced motion: skip flights, fade the completed hands in together. */
+export const DEAL_REDUCED_FADE_MS = 300;
+/**
+ * Target ceiling for the whole deal gesture (~2.5 s). The default 3-player
+ * game (18 cards) fits with the full 80 ms stagger at ~2.56 s; larger counts
+ * shrink the stagger to stay inside the budget.
+ */
+export const DEAL_TOTAL_BUDGET_MS = 2_600;
 /** Card scales up slightly on landing before settling to 1.04 → 1. */
 export const CARD_DEAL_LAND_SCALE = 1.04;
 /** Max degrees a dealt card tilts toward its destination. */

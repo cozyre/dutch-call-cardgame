@@ -29,9 +29,12 @@ export function DutchCallDialog({ view, onClose, onConfirm }: DutchCallDialogPro
     confirmRef.current?.focus();
   }, []);
 
-  const caller = view.players.find((player) => player.id === view.dutchCallerId);
+  const caller =
+    view.dutchCallerId === null
+      ? undefined
+      : view.players.find((player) => player.id === view.dutchCallerId);
   const body =
-    caller?.id === view.youId
+    view.dutchCallerId === null || caller?.id === view.youId
       ? format({ key: "Game.dutchDialog.bodySelf" })
       : format({
           key: "Game.dutchDialog.body",
@@ -57,7 +60,7 @@ export function DutchCallDialog({ view, onClose, onConfirm }: DutchCallDialogPro
           {body}
         </p>
         <div className="mt-5 flex flex-col gap-3">
-          <Button variant="primary" fullWidth onClick={onConfirm}>
+          <Button ref={confirmRef} variant="primary" fullWidth onClick={onConfirm}>
             {format({ key: "Game.dutchDialog.confirm" })}
           </Button>
           <Button

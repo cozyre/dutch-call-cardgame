@@ -1,5 +1,10 @@
+import { CARD_FLIGHT_LIFETIME_MS } from "@/components/card/card-motion";
+
+/** Fallback timeout when a view growth has no matching flight event yet. */
+export const GROWTH_FALLBACK_MS = CARD_FLIGHT_LIFETIME_MS + 600;
+
 /**
- * Pure grid-diff helpers for the viewer's own hand (Phase 8, Steps 3–5).
+ * Pure grid-diff helpers for the viewer's own hand.
  *
  * The engine only shrinks a grid through a correct burn and only grows it
  * through a penalty card, so comparing the last rendered grid with the new

@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "concurrently": "^10.0.6",
+    "howler": "^2.2.4",
     "motion": "^15.0.3",
     "next": "16.3.6",
     "next-intl": "^4.17.4",
@@ -30,6 +31,7 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "@testing-library/react": "^16.3.3",
+    "@types/howler": "^2.2.13",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",

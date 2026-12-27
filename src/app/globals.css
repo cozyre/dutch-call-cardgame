@@ -72,8 +72,6 @@
    * global media query. Never add raw `animation:`/`transition:` CSS here or in
    * any other stylesheet — `motion-contract.test.ts` enforces this.
    */
-  --duration-snap: 220ms;
-  --duration-move: 260ms;
   --ease-out-snap: cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-pile-pop: pile-pop 220ms var(--ease-out-snap);
   --animate-discard-bump: discard-bump 260ms var(--ease-out-snap);

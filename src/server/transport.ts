@@ -283,7 +283,7 @@ function handleAction(ctx: TransportContext, socket: Socket, action: Action): vo
   }
 
   room.state = result.state;
-  rooms.applyPendingForfeits(room);
+  rooms.applyPendingForfeits(room, now);
   broadcastViews(ctx, room.code, now);
   broadcastEvents(ctx, room.code, result.events);
 }
@@ -330,7 +330,7 @@ export function settleRoomState(
     }
   }
 
-  if (ctx.rooms.applyPendingForfeits(room)) {
+  if (ctx.rooms.applyPendingForfeits(room, now)) {
     changed = true;
   }
 

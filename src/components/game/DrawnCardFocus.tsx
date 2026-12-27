@@ -11,6 +11,7 @@ import {
   FOCUS_ENTERING_REDUCED_MS,
 } from "@/components/card/card-motion";
 import type { GameView } from "@/game/types";
+import { audioManager } from "@/lib/audio/audioManager";
 import { useMessageFormatter } from "@/i18n/use-message";
 import { useLiveText } from "@/i18n/use-live-text";
 import { messageId } from "@/i18n/messages";
@@ -44,7 +45,7 @@ interface StageLayout {
 }
 
 /**
- * The draw → focus stage (Phase 8, Step 1).
+ * The draw → focus stage.
  *
  * When the active viewer taps the draw pile, this top-level (unclipped, above
  * the scrolling table) layer:
@@ -56,7 +57,6 @@ interface StageLayout {
  *  - tilts the settled card slightly toward the cursor on fine-pointer
  *    desktops (off for touch and reduced motion).
  *
- * It replaces the old inline drawn-card sheet and center "You drew" slot.
  * Server authority is unchanged: Swap/Discard call the same actions and the
  * view remains the truth. Reduced motion swaps the flight/flip for a short
  * fade (MotionConfig reducedMotion="user" + the hook below).
@@ -197,6 +197,12 @@ export function DrawnCardFocus({
   }, [phase, reduced, layout, tiltX, tiltY]);
 
   const settle = useCallback(() => setPhase("open"), []);
+  const flipSoundPlayed = useRef(false);
+  useEffect(() => {
+    if (!playEntrance || flipSoundPlayed.current) return;
+    flipSoundPlayed.current = true;
+    audioManager.playSfx("cardFlip");
+  }, [playEntrance]);
   const settled = phase === "open";
   const controlsDisabled = busy || !settled;
   const selected = view.selectedIndex !== null;

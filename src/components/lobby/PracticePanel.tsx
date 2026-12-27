@@ -1,5 +1,5 @@
 import { useTranslations } from "next-intl";
-import { cn } from "@/lib/format";
+import { StepperButton } from "./StepperButton";
 
 interface PracticePanelProps {
   botCount: number;
@@ -38,56 +38,25 @@ export function PracticePanel({
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-3">
-          <BotStepButton
+          <StepperButton
             label={t("remove")}
             disabled={botCount <= minBots}
             onClick={() => onBotCount(botCount - 1)}
           >
             −
-          </BotStepButton>
+          </StepperButton>
           <span className="min-w-6 text-center text-h1 text-tile">
             {botCount}
           </span>
-          <BotStepButton
+          <StepperButton
             label={t("add")}
             disabled={botCount >= maxBots}
             onClick={() => onBotCount(botCount + 1)}
           >
             +
-          </BotStepButton>
+          </StepperButton>
         </div>
       </div>
     </section>
-  );
-}
-
-interface BotStepButtonProps {
-  label: string;
-  disabled: boolean;
-  onClick: () => void;
-  children: string;
-}
-
-function BotStepButton({
-  label,
-  disabled,
-  onClick,
-  children,
-}: BotStepButtonProps) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      disabled={disabled}
-      onClick={onClick}
-      className={cn(
-        "flex h-12 w-12 items-center justify-center rounded-pill border-[1.5px] border-glaze/28 text-body text-tile",
-        "transition-colors motion-reduce:transition-none hover:bg-tile/5",
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oranje",
-        "disabled:pointer-events-none disabled:opacity-30",
-      )}
-    >
-      {children}
-    </button>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/Button";
 import "./globals.css";
 
@@ -38,6 +38,8 @@ function cookieLocale(): GlobalLocale {
   return value === "id" || value === "zh" ? value : "en";
 }
 
+const noopSubscribe = () => () => {};
+
 export default function GlobalError({
   error,
   reset,
@@ -45,9 +47,12 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  const [locale, setLocale] = useState<GlobalLocale>("en");
+  const locale = useSyncExternalStore(
+    noopSubscribe,
+    cookieLocale,
+    (): GlobalLocale => "en",
+  );
   useEffect(() => {
-    setLocale(cookieLocale());
     console.error(error);
   }, [error]);
 

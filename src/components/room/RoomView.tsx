@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { GameBoard } from "@/components/game/GameBoard";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/TextField";
+import { audioManager } from "@/lib/audio/audioManager";
+import { useMusic } from "@/hooks/useAudio";
 import { LobbyFooter } from "@/components/lobby/LobbyFooter";
 import { LobbyHeader } from "@/components/lobby/LobbyHeader";
 import { PlayerList } from "@/components/lobby/PlayerList";
@@ -74,6 +76,7 @@ export function RoomView({ code: rawCode, mode }: RoomViewProps) {
 
   const [lobby, setLobby] = useState<LobbyView | null>(client.getCachedLobby());
   const [view, setView] = useState<GameView | null>(client.getCachedView());
+  useMusic(view && view.phase !== "lobby" ? "game" : "menu");
   // Incremented on every `gameStarted` event. RoomView is mounted before the
   // first deal (and across rematches), so it catches the event even when the
   // fresh view mounts GameBoard only after the event has already fired.
@@ -156,6 +159,7 @@ export function RoomView({ code: rawCode, mode }: RoomViewProps) {
     setNameError(false);
     const trimmed = name.trim();
     if (!trimmed) {
+      audioManager.playSfx("invalidMove");
       setNameError(true);
       return;
     }
@@ -164,6 +168,7 @@ export function RoomView({ code: rawCode, mode }: RoomViewProps) {
     try {
       await client.joinRoom(code, trimmed);
     } catch (err) {
+      audioManager.playSfx("invalidMove");
       const e = err as GameError;
       setError(e.code ? errorMessage(e.code) : { key: "Lobby.join.fallback" });
     } finally {
@@ -171,11 +176,24 @@ export function RoomView({ code: rawCode, mode }: RoomViewProps) {
     }
   }
 
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
   function copy(text: string, kind: "code" | "link") {
-    void navigator.clipboard.writeText(text).then(() => {
-      setCopied(kind);
-      setTimeout(() => setCopied(null), 1500);
-    });
+    void navigator.clipboard
+      .writeText(text)
+      .then(() => {
+        setCopied(kind);
+        if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = setTimeout(() => setCopied(null), 1500);
+      })
+      .catch(() => {
+        setCopied(null);
+      });
   }
 
   function onLeave() {
@@ -214,7 +232,6 @@ export function RoomView({ code: rawCode, mode }: RoomViewProps) {
     sendSettings({ cardsPerPlayer: customCards, deckCount: decks, preset: "custom" });
   }
 
-  const preset = lobby?.settings.preset;
   const settingsLabel = lobby
     ? tSettings(`${lobby.settings.preset}.label`)
     : null;

@@ -13,6 +13,16 @@
       "dismissNotification": "Dismiss notification: {message}"
     }
   },
+  "Audio": {
+    "open": "Audio settings",
+    "title": "Audio",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "music": "Music",
+    "musicVolume": "Music volume",
+    "sfx": "Sound effects",
+    "sfxVolume": "Sound effects volume"
+  },
   "Cards": {
     "faceDown": "Face-down card",
     "faceLabel": "{rank} of {suit}",

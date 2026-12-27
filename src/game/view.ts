@@ -10,14 +10,22 @@ import { cardValue } from "./values";
  * the active player.
  */
 export function projectView(state: GameState, playerId: PlayerId, now: number): GameView {
-  const me = state.players.find((player) => player.id === playerId);
+  const playerById = new Map(state.players.map((player) => [player.id, player]));
+  const me = playerById.get(playerId);
   const active = state.players[state.turnIndex];
   const step = state.step;
 
   const isActivePlayer = active?.id === playerId;
-  const liveReveals = state.reveals.filter(
-    (reveal) => reveal.playerId === playerId && reveal.until > now,
-  );
+  const liveRevealsBySlot = new Map<number, (typeof state.reveals)[number]>();
+  for (const reveal of state.reveals) {
+    if (reveal.playerId !== playerId || reveal.until <= now) continue;
+    const card = me?.grid[reveal.cardIndex];
+    if (!card || card.id !== reveal.cardId) continue;
+    const prev = liveRevealsBySlot.get(reveal.cardIndex);
+    if (!prev || reveal.until > prev.until) {
+      liveRevealsBySlot.set(reveal.cardIndex, reveal);
+    }
+  }
 
   const myGrid: GridCardView[] = (me?.grid ?? []).map((card, index) => {
     // A reveal is bound to the card it exposed. If the slot now holds a
@@ -26,11 +34,7 @@ export function projectView(state: GameState, playerId: PlayerId, now: number): 
     // With repeat wrong-match attempts a slot can hold several live reveals;
     // the latest `until` wins so an older (shorter) reveal cannot hide a
     // newer one early.
-    let reveal: (typeof liveReveals)[number] | undefined;
-    for (const entry of liveReveals) {
-      if (entry.cardIndex !== index || entry.cardId !== card.id) continue;
-      if (!reveal || entry.until > reveal.until) reveal = entry;
-    }
+    const reveal = liveRevealsBySlot.get(index);
     if (!reveal) {
       return { index, cardId: card.publicId, revealed: null, revealedUntil: null };
     }
@@ -50,15 +54,14 @@ export function projectView(state: GameState, playerId: PlayerId, now: number): 
   // own grid; it dies if that slot no longer holds the revealed card. The
   // card id itself never leaves this function.
   const activePeeks: GameView["activePeeks"] = [];
+  const peekBySlot = new Map<string, GameView["activePeeks"][number]>();
   for (const reveal of state.reveals) {
     if (reveal.until <= now) continue;
-    const owner = state.players.find((player) => player.id === reveal.playerId);
+    const owner = playerById.get(reveal.playerId);
     const card = owner?.grid[reveal.cardIndex];
     if (!card || card.id !== reveal.cardId) continue;
-    const duplicate = activePeeks.find(
-      (entry) =>
-        entry.playerId === reveal.playerId && entry.cardIndex === reveal.cardIndex,
-    );
+    const key = `${reveal.playerId}:${reveal.cardIndex}`;
+    const duplicate = peekBySlot.get(key);
     if (duplicate) {
       if (reveal.until > duplicate.until) {
         duplicate.until = reveal.until;
@@ -66,13 +69,15 @@ export function projectView(state: GameState, playerId: PlayerId, now: number): 
       }
       continue;
     }
-    activePeeks.push({
+    const entry: GameView["activePeeks"][number] = {
       playerId: reveal.playerId,
       targetPlayerId: reveal.playerId,
       cardIndex: reveal.cardIndex,
       until: reveal.until,
       kind: reveal.kind,
-    });
+    };
+    peekBySlot.set(key, entry);
+    activePeeks.push(entry);
   }
 
   const drawnCard =
@@ -84,6 +89,31 @@ export function projectView(state: GameState, playerId: PlayerId, now: number): 
           value: cardValue(step.drawn),
         }
       : null;
+
+  const doneSet = new Set(state.matchDoneBy);
+  const myDone = doneSet.has(playerId);
+
+  let myMatch: GameView["myMatch"] = null;
+  if (step.kind === "matchWindow" && me) {
+    let attempts = 0;
+    let correct = 0;
+    let wrong = 0;
+    let penalties = 0;
+    let last: "correct" | "wrong" | null = null;
+    for (const entry of state.matchAttempts) {
+      if (entry.playerId !== playerId) continue;
+      attempts += 1;
+      if (entry.correct) {
+        correct += 1;
+        last = "correct";
+      } else {
+        wrong += 1;
+        last = "wrong";
+      }
+      if (entry.penalty) penalties += 1;
+    }
+    myMatch = { done: myDone, attempts, correct, wrong, penalties, last };
+  }
 
   return {
     youId: playerId,
@@ -118,41 +148,18 @@ export function projectView(state: GameState, playerId: PlayerId, now: number): 
         ? {
             rank: step.rank,
             deadlineAt: step.deadlineAt,
-            done: state.matchDoneBy.filter((id) =>
-              state.players.some((player) => player.id === id),
-            ),
+            done: state.matchDoneBy.filter((id) => playerById.has(id)),
             pending: state.players
-              .filter((player) => !state.matchDoneBy.includes(player.id))
+              .filter((player) => !doneSet.has(player.id))
               .map((player) => player.id),
             total: state.players.length,
           }
         : null,
-    canBurn:
-      step.kind === "matchWindow" &&
-      me !== undefined &&
-      !state.matchDoneBy.includes(playerId),
+    canBurn: step.kind === "matchWindow" && me !== undefined && !myDone,
     canFinishMatching:
-      step.kind === "matchWindow" &&
-      me !== undefined &&
-      !state.matchDoneBy.includes(playerId),
+      step.kind === "matchWindow" && me !== undefined && !myDone,
     myGridVersion: me?.gridVersion ?? 0,
-    myMatch:
-      step.kind === "matchWindow" && me
-        ? (() => {
-            const attempts = state.matchAttempts.filter(
-              (entry) => entry.playerId === playerId,
-            );
-            const last = attempts[attempts.length - 1];
-            return {
-              done: state.matchDoneBy.includes(playerId),
-              attempts: attempts.length,
-              correct: attempts.filter((entry) => entry.correct).length,
-              wrong: attempts.filter((entry) => !entry.correct).length,
-              penalties: attempts.filter((entry) => entry.penalty).length,
-              last: last ? (last.correct ? "correct" : "wrong") : null,
-            };
-          })()
-        : null,
+    myMatch,
     selectedIndex:
       step.kind === "awaitChoice" && isActivePlayer ? step.selectedIndex : null,
     activePeeks,

@@ -1,6 +1,7 @@
 import { applyAction, applyTimeout, createLobbyState, pruneExpiredReveals } from "@/game/engine";
-import { validateCustomSettings } from "@/game/difficulty";
+import { MAX_PLAYERS, MIN_PLAYERS, validateCustomSettings } from "@/game/difficulty";
 import { projectView } from "@/game/view";
+import { normaliseRoomCode } from "@/lib/format";
 import type {
   Action,
   GameEvent,
@@ -426,7 +427,7 @@ export class LocalGameClient implements GameClient {
         humanIds: [HUMAN_ID],
       });
       if (!action) continue;
-      const result = applyAction(state, action, bot.id, { now: this.clock() });
+      const result = applyAction(state, action, bot.id, { now });
       if (result.ok) {
         const after = result.state.players.find((player) => player.id === bot.id);
         if (after) {
@@ -524,9 +525,11 @@ export class LocalGameClient implements GameClient {
         connected: player.connected,
       })),
       settings: state.settings,
-      minPlayers: 3,
-      maxPlayers: 6,
-      canStart: state.players.length >= 3 && state.players.length <= 6,
+      minPlayers: MIN_PLAYERS,
+      maxPlayers: MAX_PLAYERS,
+      canStart:
+        state.players.length >= MIN_PLAYERS &&
+        state.players.length <= MAX_PLAYERS,
       canConfigure: state.phase === "lobby",
       hostId: state.players.find((player) => player.isHost)?.id ?? null,
       youId: "you",
@@ -598,7 +601,7 @@ export class LocalGameClient implements GameClient {
 }
 
 function normaliseCode(code: string): string {
-  return code.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || "LOCAL1";
+  return normaliseRoomCode(code) || "LOCAL1";
 }
 
 function clampBotCount(count: number): number {
