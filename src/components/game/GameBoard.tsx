@@ -17,6 +17,7 @@ import { CenterPiles } from "./CenterPiles";
 import { ConnectionBanner } from "./ConnectionBanner";
 import { CardFlightsLayer, useCardFlights } from "./CardFlights";
 import { DealFlightsLayer } from "./DealFlights";
+import { DealHandOverlay } from "./DealHandOverlay";
 import { useDealAnimation } from "./use-deal-animation";
 import { dealDisplayView } from "./deal-schedule";
 import { useDiscardImpactBump } from "./use-discard-bump";
@@ -143,7 +144,7 @@ export function GameBoard({
   const dealUi: DealUi | null =
     dealActive && dealSchedule && dealSnapshot
       ? {
-          pendingSelfSlots: dealSnapshot.pendingSelfSlots,
+          landedSelfSlots: dealSnapshot.landedSelfSlots,
           totals: dealSchedule.cardCounts,
           reduced: dealSchedule.reduced,
           fadeMs: dealSchedule.fadeMs,
@@ -603,7 +604,7 @@ export function GameBoard({
 
 /** Deal-at-start display overrides passed from GameBoard to the surface. */
 interface DealUi {
-  pendingSelfSlots: ReadonlySet<number>;
+  landedSelfSlots: ReadonlySet<number>;
   totals: Record<string, number>;
   reduced: boolean;
   fadeMs: number;
@@ -1045,8 +1046,16 @@ function GameSurface({
                 wrongIndex={wrongSlot?.index ?? null}
                 hiddenSlots={hiddenOwnSlots}
                 gapSlot={gapOwnSlot}
-                pendingSlots={dealUi?.pendingSelfSlots}
               />
+              {dealUi ? (
+                <DealHandOverlay
+                  cardCount={ownGrid.length}
+                  landedSlots={dealUi.landedSelfSlots}
+                  size={ownSpec.size}
+                  columns={ownSpec.columns}
+                  gap={ownGap}
+                />
+              ) : null}
               {ownLandingProbes.map((probe) => {
                 const probeSpec = ownGridSpec(
                   probe.layoutCount,

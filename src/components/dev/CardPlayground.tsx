@@ -8,6 +8,7 @@ import { CenterPiles } from "@/components/game/CenterPiles";
 import { ChipButton } from "@/components/game/ChipButton";
 import { CardFlightsLayer, useCardFlights } from "@/components/game/CardFlights";
 import { DealFlightsLayer } from "@/components/game/DealFlights";
+import { DealHandOverlay } from "@/components/game/DealHandOverlay";
 import { dealDisplayView } from "@/components/game/deal-schedule";
 import { useDealAnimation } from "@/components/game/use-deal-animation";
 import {
@@ -782,10 +783,16 @@ export function CardPlayground() {
                 gap={ownGap}
                 hiddenSlots={hiddenSlots}
                 gapSlot={gapSlot}
-                pendingSlots={
-                  dealActive ? dealSnapshot?.pendingSelfSlots : undefined
-                }
               />
+              {dealActive && dealSnapshot ? (
+                <DealHandOverlay
+                  cardCount={ownGrid.length}
+                  landedSlots={dealSnapshot.landedSelfSlots}
+                  size={ownSpec.size}
+                  columns={ownSpec.columns}
+                  gap={ownGap}
+                />
+              ) : null}
               {landingProbes.map((probe) => {
                 const probeSpec = ownGridSpec(
                   probe.layoutCount,

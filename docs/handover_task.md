@@ -22,6 +22,13 @@ Running document for every change after the v1 baseline. The architecture contra
 
 ## Change log
 
+### 2026-12-27 — Deal hand overlay above the real grid
+
+- Added `DealHandOverlay` (`src/components/game/DealHandOverlay.tsx`): an opaque `bg-ink` visual copy of the viewer's final hand, rendered above the real grid only while the deal is active. It shows dashed outlines for unlanded slots and face-down cards as `landedSelfSlots` ticks up, matching the opponent fan.
+- `GameBoard` and `/dev/cards` keep the real own hand fully rendered underneath as flight targets (no per-slot hiding) and pass `landedSelfSlots` to the overlay. When the deal ends the overlay unmounts and the identical real hand is already in place, so the handoff is seamless.
+- Removed the now-unused `PlayerGrid.pendingSlots` / `CardSlot.disableTransition` path.
+- `npm run test` 366 pass / 28 files; `npx tsc --noEmit` and targeted `eslint` clean.
+
 ### 2026-12-27 — Own deal hand mirrors the opponent fan
 
 - Replaced the whole-hand hide from the previous entry: `GameBoard` and `/dev/cards` now keep `data-own-hand` visible during the deal again, restoring the reduced-motion fade for the wrapper.

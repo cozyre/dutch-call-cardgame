@@ -22,8 +22,6 @@ interface CardSlotProps {
   wrong?: boolean;
   /** Hide the card while its incoming flight is still on the way. */
   hidden?: boolean;
-  /** Disable opacity/box-shadow transitions (deal slots appear without a fade). */
-  disableTransition?: boolean;
   /** Enable Motion layout animation for this card's outer wrapper. */
   layout?: boolean;
 }
@@ -46,7 +44,6 @@ export function CardSlot({
   actionLabel,
   wrong = false,
   hidden = false,
-  disableTransition = false,
   layout = false,
 }: CardSlotProps) {
   const t = useTranslations("Game.board");
@@ -58,8 +55,7 @@ export function CardSlot({
 
   const className = cn(
     "outline-none",
-    !disableTransition &&
-      "transition-[box-shadow,opacity] duration-150 motion-reduce:transition-none",
+    "transition-[box-shadow,opacity] duration-150 motion-reduce:transition-none",
     state === "selectable" && "cursor-pointer hover:brightness-110",
     state === "selected" && "ring-2 ring-oranje ring-offset-2 ring-offset-ink",
     state === "danger" && "ring-2 ring-danger ring-offset-2 ring-offset-ink",
