@@ -1,0 +1,15 @@
+node_modules
+.next
+.vercel
+.git
+.github
+coverage
+docs
+messages
+public
+scripts
+*.md
+.env*
+*.tsbuildinfo
+next-env.d.ts
+**/*.test.ts

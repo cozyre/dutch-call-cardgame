@@ -14,13 +14,22 @@ Running document for every change after the v1 baseline. The architecture contra
 ## Verified baseline
 
 - **Stage:** v1.2 shipped (Phases 0–7 complete) + board overlay/card-flight follow-up + practice upgrade/table copy (2026-12-16) + bot pace/announcement/timer follow-up (2026-12-17) + Tailwind-authored motion ruleset (2026-12-17) + **Phase 8 Step 1 (Motion card animation, 2026-12-19, branch `dev`)** + **Phase 8 Step 2 (Motion card flights + 2026-12-20 polish, branch `dev`)** + **Phase 8 Steps 3–5 (hand gap close, correct-guess impact, penalty draw, 2026-12-24, branch `dev`)** + **Motion layout fixes (deal hide, deferred penalty cards + landing probes, full-impact gap hold, 2026-12-25, branch `dev`)** + **Audio (SFX + music wiring + controls, 2026-12-26, branch `dev`)**.
-- **Tests:** 366 vitest cases pass across 28 files.
-- **Checks:** `npx tsc --noEmit` clean · `npm test` (363 pass) clean · `npm run lint` clean · `npm run build` clean (`/dev/cards` emitted as a route) · `npm run bench` (1000 games, 0 invariant violations) clean · `npm run sim` (5/5, 0 leaks) clean.
+- **Tests:** 372 vitest cases pass across 29 files.
+- **Checks:** `npx tsc --noEmit` clean · `npm test` (372 pass) clean · `npm run lint` clean · `npm run build` clean (`/dev/cards` emitted as a route) · `npm run bench` (1000 games, 0 invariant violations) clean · `npm run sim` (5/5, 0 leaks) clean. Production-readiness fixes (Dockerfile, env wiring, room cleanup/limits, security/cache headers) landed 2026-12-28.
 - **Uncommitted state:** branch `dev`; the 2026-12-26 audio change (including `package.json`/`package-lock.json` with `howler` + `@types/howler`) is committed alongside the existing tree. The music paths are wired but `public/audio/music/` is still empty by design.
 
 ---
 
 ## Change log
+
+### 2026-12-28 — Deployment readiness (Docker, env, server limits, Vercel headers)
+
+- **Game server packaging:** added `Dockerfile` (node:22-bookworm-slim, `npm ci --omit=dev`, runs `npx tsx src/server/index.ts` on port 3001, non-root `node` user) and `.dockerignore`.
+- **Server env wiring (`src/server/index.ts`):** listen port resolves `GAME_SERVER_PORT` → `PORT` → 3001; `SEAT_TOKEN_SECRET` is passed to `createGameServer` (warns in production when absent); CORS allowlist is `NEXT_PUBLIC_ORIGIN` + optional comma-separated `GAME_SERVER_ORIGINS` (e.g. Vercel preview URLs) + localhost only when `NODE_ENV !== "production"`; warns in production when `NEXT_PUBLIC_ORIGIN` is unset. `GAME_SERVER_MAX_ROOMS` is read (default 1000).
+- **Health endpoint:** `createGameServer`'s HTTP server answers `GET /health` with `200 {"ok":true}` (Socket.io still owns `/socket.io`).
+- **Room lifecycle & abuse limits:** `RoomManager.forfeit` deletes the room when its last player leaves/expires (sweeper skips deleted rooms); `createRoom` refuses with `SERVER_BUSY` at `maxRooms`; `setupTransport` enforces a per-socket `TokenBucket` (`src/server/rate-limit.ts`, default burst 120 / 30 per second) across all client events, emitting `RATE_LIMITED`. `GameServerOptions` gains `maxRooms` and `rateLimit` for tests.
+- **Vercel/Next headers (`next.config.ts`):** security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`) on all routes; 1-day `Cache-Control` for `/audio/*` and `/logo.png`. Added `.env.example` documenting frontend and game-server variables.
+- **Tests:** `src/server/rate-limit.test.ts` (2), `rooms.test.ts` (room deleted when last player leaves; `SERVER_BUSY` at cap), `integration.test.ts` (room deleted after grace; socket flood gets `RATE_LIMITED`). 372 tests / 29 files pass; tsc, lint, build, bench, sim clean.
 
 ### 2026-12-27 — Deal hand overlay above the real grid
 

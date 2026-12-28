@@ -35,6 +35,13 @@ import { SeatTokenService } from "./session";
 const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const ROOM_CODE_LENGTH = 6;
 
+/** Upper bound on live rooms so a client cannot exhaust server memory. */
+export const DEFAULT_MAX_ROOMS = 1000;
+
+export interface RoomManagerOptions {
+  maxRooms?: number;
+}
+
 export interface RoomPlayer {
   id: PlayerId;
   name: string;
@@ -74,9 +81,11 @@ function ok<T>(value: T): { ok: true; value: T } {
 export class RoomManager {
   private readonly rooms = new Map<string, Room>();
   private readonly tokens: SeatTokenService;
+  private readonly maxRooms: number;
 
-  constructor(tokens: SeatTokenService) {
+  constructor(tokens: SeatTokenService, options: RoomManagerOptions = {}) {
     this.tokens = tokens;
+    this.maxRooms = options.maxRooms ?? DEFAULT_MAX_ROOMS;
   }
 
   /* ---------------------------------------------------------------- */
@@ -88,6 +97,9 @@ export class RoomManager {
     settings?: GameSettings,
     now: number = Date.now(),
   ): RoomResult<{ code: string; playerId: PlayerId; seatToken: string }> {
+    if (this.rooms.size >= this.maxRooms) {
+      return fail("SERVER_BUSY", "The server is at capacity. Try again shortly.");
+    }
     const code = this.uniqueCode();
     const playerId = newPlayerId();
     const seatToken = this.tokens.issue(playerId);
@@ -203,6 +215,11 @@ export class RoomManager {
     if (room.state) {
       room.pendingForfeits.push(playerId);
       this.applyPendingForfeits(room);
+    }
+    // An empty room has nothing left to serve; drop it so abandoned rooms do
+    // not accumulate in memory forever.
+    if (room.players.length === 0) {
+      this.rooms.delete(room.code);
     }
   }
 

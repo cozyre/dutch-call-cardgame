@@ -564,6 +564,49 @@ describe("reconnecting", () => {
 
     for (const bot of bots) bot.close();
   });
+
+  it("deletes a room once its last seat's grace period expires", async () => {
+    const bot = new Bot({ name: "Solo", url, autoPlay: false });
+    await bot.connect();
+    const code = await bot.createRoom();
+    bot.close();
+    await delay(50);
+
+    const room = roomOf(code);
+    const solo = room.players[0];
+    if (solo.disconnectedAt !== null) {
+      solo.disconnectedAt = Date.now() - 61_000;
+    }
+    server.sweeper.tick(Date.now());
+
+    expect(server.rooms.get(code)).toBeUndefined();
+  });
+});
+
+describe("abuse limits over sockets", () => {
+  it("rate-limits a socket that floods messages", async () => {
+    const limited = createGameServer({
+      autoStart: false,
+      rateLimit: { capacity: 3, refillPerSecond: 0.001 },
+    });
+    const limitedPort = await limited.listen(0);
+    const bot = new Bot({
+      name: "Flood",
+      url: `http://localhost:${limitedPort}`,
+      autoPlay: false,
+    });
+    try {
+      await bot.connect();
+      for (let index = 0; index < 5; index++) bot.socket.emit("ping", index);
+      await bot.waitFor(() =>
+        bot.errors.some((error) => error.code === "RATE_LIMITED"),
+      );
+      expect(bot.errors.some((error) => error.code === "RATE_LIMITED")).toBe(true);
+    } finally {
+      bot.close();
+      await limited.close();
+    }
+  });
 });
 
 /* ------------------------------------------------------------------ */

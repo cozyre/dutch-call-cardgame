@@ -67,6 +67,8 @@ export class DeadlineSweeper {
     let changed = false;
     for (const room of this.ctx.rooms.all()) {
       changed = this.forfeitExpiredSeats(room, now) || changed;
+      // Forfeiting the last player deletes the room; nothing left to sweep.
+      if (!this.ctx.rooms.get(room.code)) continue;
       changed = this.sweepRoom(room, now) || changed;
     }
     return changed;

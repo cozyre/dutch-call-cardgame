@@ -20,6 +20,24 @@ function fill(room: RoomManager, code: string, names: string[]): string[] {
   return ids;
 }
 
+describe("room capacity", () => {
+  it("refuses new rooms once the cap is reached and frees a slot after cleanup", () => {
+    const rooms = new RoomManager(new SeatTokenService("test-secret"), { maxRooms: 2 });
+    const first = rooms.createRoom("Ada");
+    const second = rooms.createRoom("Grace");
+    const third = rooms.createRoom("Alan");
+    expect(first.ok).toBe(true);
+    expect(second.ok).toBe(true);
+    expect(third.ok).toBe(false);
+    if (third.ok) return;
+    expect(third.error.code).toBe("SERVER_BUSY");
+
+    if (!first.ok) return;
+    rooms.forfeit(first.value.code, first.value.playerId);
+    expect(rooms.createRoom("Alan").ok).toBe(true);
+  });
+});
+
 describe("creating a room", () => {
   it("gives the host a six character code without ambiguous characters", () => {
     const rooms = manager();
@@ -445,6 +463,15 @@ describe("forfeiting a seat", () => {
     rooms.forfeit(created.value.code, created.value.playerId);
     const view = rooms.lobbyView(created.value.code);
     expect(view?.players[0]).toMatchObject({ name: "Grace", isHost: true });
+  });
+
+  it("deletes the room once the last player is gone", () => {
+    const rooms = manager();
+    const created = rooms.createRoom("Ada");
+    if (!created.ok) throw new Error("create failed");
+    rooms.forfeit(created.value.code, created.value.playerId);
+    expect(rooms.get(created.value.code)).toBeUndefined();
+    expect(rooms.all()).toHaveLength(0);
   });
 
   it("frees the game seat once the step allows it", () => {

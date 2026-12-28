@@ -9,6 +9,7 @@ import {
 import { validateCustomSettings } from "../game/difficulty";
 import { projectView } from "../game/view";
 import { ActionSchema, ClientMessageSchema, type ClientMessage } from "./protocol";
+import { DEFAULT_RATE_LIMIT, TokenBucket, type RateLimitOptions } from "./rate-limit";
 import type { Room, RoomManager } from "./rooms";
 import type { SessionRegistry } from "./session";
 
@@ -26,6 +27,8 @@ export interface TransportContext {
   sessions: SessionRegistry;
   /** The port the server listens on — sent with the `server:hello` greeting. */
   port?: () => number;
+  /** Per-socket message budget; defaults to `DEFAULT_RATE_LIMIT`. */
+  rateLimit?: RateLimitOptions;
 }
 
 export function setupTransport(ctx: TransportContext): void {
@@ -33,8 +36,19 @@ export function setupTransport(ctx: TransportContext): void {
 
   io.on("connection", (socket: Socket) => {
     socket.emit("server:hello", { port: ctx.port?.() ?? 0 });
+    const bucket = new TokenBucket(ctx.rateLimit ?? DEFAULT_RATE_LIMIT);
+
+    const allow = (): boolean => {
+      if (bucket.take()) return true;
+      socket.emit("game:error", {
+        code: "RATE_LIMITED",
+        message: "Too many requests. Slow down.",
+      });
+      return false;
+    };
 
     socket.on("room:create", (raw: unknown) => {
+      if (!allow()) return;
       const message = parse(raw, "room:create");
       if (!message || message.type !== "room:create") {
         socket.emit("game:error", invalid("Invalid room:create message."));
@@ -52,6 +66,7 @@ export function setupTransport(ctx: TransportContext): void {
     });
 
     socket.on("room:join", (raw: unknown) => {
+      if (!allow()) return;
       const message = parse(raw, "room:join");
       if (!message || message.type !== "room:join") {
         socket.emit("game:error", invalid("Invalid room:join message."));
@@ -78,6 +93,7 @@ export function setupTransport(ctx: TransportContext): void {
     });
 
     socket.on("room:resume", (raw: unknown) => {
+      if (!allow()) return;
       const message = parse(raw, "room:resume");
       if (!message || message.type !== "room:resume") {
         socket.emit("game:error", invalid("Invalid room:resume message."));
@@ -112,6 +128,7 @@ export function setupTransport(ctx: TransportContext): void {
     });
 
     socket.on("room:settings", (raw: unknown) => {
+      if (!allow()) return;
       const message = parse(raw, "room:settings");
       if (!message || message.type !== "room:settings") {
         socket.emit("game:error", invalid("Invalid room:settings message."));
@@ -146,6 +163,7 @@ export function setupTransport(ctx: TransportContext): void {
     });
 
     socket.on("room:leave", (raw: unknown) => {
+      if (!allow()) return;
       const message = parse(raw, "room:leave");
       if (!message || message.type !== "room:leave") {
         socket.emit("game:error", invalid("Invalid room:leave message."));
@@ -161,6 +179,7 @@ export function setupTransport(ctx: TransportContext): void {
     });
 
     socket.on("room:rematch", (raw: unknown) => {
+      if (!allow()) return;
       const message = parse(raw, "room:rematch");
       if (!message || message.type !== "room:rematch") {
         socket.emit("game:error", invalid("Invalid room:rematch message."));
@@ -186,6 +205,7 @@ export function setupTransport(ctx: TransportContext): void {
     });
 
     socket.on("game:action", (raw: unknown) => {
+      if (!allow()) return;
       const message = parse(raw, "game:action");
       if (!message || message.type !== "game:action") {
         socket.emit("game:error", invalid("Invalid game:action message."));
@@ -203,6 +223,7 @@ export function setupTransport(ctx: TransportContext): void {
     });
 
     socket.on("ping", (raw: unknown) => {
+      if (!allow()) return;
       socket.emit("pong", raw ?? null);
     });
 

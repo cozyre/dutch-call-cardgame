@@ -1,5 +1,6 @@
 import { createServer, type Server as HttpServer } from "node:http";
 import { Server } from "socket.io";
+import type { RateLimitOptions } from "./rate-limit";
 import { RoomManager } from "./rooms";
 import { SeatTokenService, SessionRegistry } from "./session";
 import { setupTransport } from "./transport";
@@ -20,6 +21,10 @@ export interface GameServerOptions {
   corsOrigin?: string[];
   sweepIntervalMs?: number;
   reconnectGraceMs?: number;
+  /** Upper bound on live rooms (default `DEFAULT_MAX_ROOMS`). */
+  maxRooms?: number;
+  /** Per-socket message budget (default `DEFAULT_RATE_LIMIT`). */
+  rateLimit?: RateLimitOptions;
   /** Start the deadline sweeper immediately (default: true). */
   autoStart?: boolean;
 }
@@ -35,7 +40,15 @@ export interface GameServer {
 }
 
 export function createGameServer(options: GameServerOptions = {}): GameServer {
-  const httpServer = createServer();
+  const httpServer = createServer((request, response) => {
+    if (request.url === "/health") {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ ok: true }));
+      return;
+    }
+    response.writeHead(404, { "content-type": "text/plain" });
+    response.end("Not found");
+  });
   const io = new Server(httpServer, {
     cors: {
       origin: options.corsOrigin ?? ["http://localhost:3000"],
@@ -44,13 +57,14 @@ export function createGameServer(options: GameServerOptions = {}): GameServer {
   });
 
   const tokens = new SeatTokenService(options.secret);
-  const rooms = new RoomManager(tokens);
+  const rooms = new RoomManager(tokens, { maxRooms: options.maxRooms });
   const sessions = new SessionRegistry();
 
   setupTransport({
     io,
     rooms,
     sessions,
+    rateLimit: options.rateLimit,
     port: () => {
       const address = httpServer.address();
       return typeof address === "object" && address ? address.port : 0;
